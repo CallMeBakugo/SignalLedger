@@ -214,6 +214,7 @@ class GnssScanner(
   }
 
   fun start(scope: CoroutineScope) {
+    stopped = false
     maybeRegister()
     if (heartbeatJob?.isActive != true) {
       // Also retries registration, a permission granted after service start never re-invokes start().

@@ -11,8 +11,8 @@ android {
     applicationId = "org.callmebakugo.signalledger"
     minSdk = 31
     targetSdk = 37
-    versionCode = 3
-    versionName = "0.3.0"
+    versionCode = 4
+    versionName = "0.4.0"
     proguardFiles(
       getDefaultProguardFile("proguard-android-optimize.txt"),
       "proguard-rules.pro"

@@ -121,6 +121,7 @@ class WifiScanner(
   }
 
   fun start(scope: CoroutineScope) {
+    stopped = false
     if (scanLoopJob?.isActive != true) {
       scanLoopJob =
         scope.launch {

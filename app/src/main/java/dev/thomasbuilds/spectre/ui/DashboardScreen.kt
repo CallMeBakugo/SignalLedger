@@ -77,6 +77,7 @@ enum class SignalSource { CELLULAR, WIFI, BLUETOOTH, GNSS }
 fun DashboardScreen(
   viewModel: SpectreViewModel,
   settingsRepository: SettingsRepository,
+  onOpenWatch: () -> Unit,
   onOpenTraffic: () -> Unit,
   onOpenSettings: () -> Unit,
   onOpenRecon: () -> Unit
@@ -237,6 +238,12 @@ fun DashboardScreen(
 
       item(key = "traffic") {
         TrafficEntry(viewModel, onOpenTraffic)
+      }
+
+      item(key = "watch") {
+        androidx.compose.material3.OutlinedButton(onClick = onOpenWatch, modifier = Modifier.fillMaxWidth()) {
+          Text("Background watch")
+        }
       }
 
       item(key = "network-tools") {

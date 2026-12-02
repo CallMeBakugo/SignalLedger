@@ -51,7 +51,8 @@ class BluetoothScanner(
   private val context: Context,
   private val oui: OuiLookup,
   private val companies: CompanyIdLookup,
-  private val onGlassesSighting: (TrafficEvent) -> Unit
+  private val onGlassesSighting: (TrafficEvent) -> Unit,
+  private val onObservation: (String, Long, dev.thomasbuilds.spectre.analysis.GlassesMatch?) -> Unit
 ) {
   private val manager: BluetoothManager? =
     context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
@@ -62,6 +63,9 @@ class BluetoothScanner(
 
   private val _state = MutableStateFlow(BluetoothSourceState())
   val state: StateFlow<BluetoothSourceState> = _state.asStateFlow()
+
+  val scanProblem = MutableStateFlow<String?>(null)
+  @Volatile private var lastFailure: Int? = null
 
   private val journal = TrafficJournal()
   private val _traffic = MutableStateFlow(TrafficSnapshot())
@@ -155,6 +159,7 @@ class BluetoothScanner(
 
       override fun onScanFailed(errorCode: Int) {
         Log.w(TAG, "scan failed errorCode=$errorCode; will retry on next tick")
+        lastFailure = errorCode
         markScanFailed()
       }
     }
@@ -164,11 +169,15 @@ class BluetoothScanner(
     val rssi = result.rssi
     if (rssi > 20 || rssi < -127) return
     if (stopped) return
+    lastFailure = null
     val record = result.scanRecord
     if (record != null) {
       val manufacturer = record.manufacturerSpecificData
       val ids = (0 until manufacturer.size()).map { manufacturer.keyAt(it) }
       val uuids = (record.serviceUuids.orEmpty() + record.serviceData.orEmpty().keys).map { it.uuid }
+      val glasses = GlassesDetector.match(record.deviceName.orEmpty(), ids, uuids)
+      onObservation(mac, result.timestampNanos / 1_000_000, glasses)
+      if (backgroundWatch) return
       val services = uuids.map { shortenUuid(it.toString()) }.distinct().sorted()
       val fields = AdvertFields(
         record.deviceName.orEmpty(),
@@ -178,10 +187,10 @@ class BluetoothScanner(
       val bytes = record.bytes
       val key = if (bytes.isNotEmpty()) Base64.encodeToString(bytes, Base64.NO_WRAP) else null
       val testBeacon = LedgerBeacon.matches(manufacturer.get(0x004C))
-      val glasses = GlassesDetector.match(fields.name, ids, uuids)
       journal.observe(result.timestampNanos / 1_000_000, mac, fields, key, rssi, testBeacon, glasses)
         ?.let(onGlassesSighting)
     }
+    if (backgroundWatch) return
     val previous = deviceCache[mac]
     val sampleCount = (previous?.sampleCount ?: 0) + 1
     val smoothedRssi = smoothRssi(previous?.smoothedRssi, rssi)
@@ -360,7 +369,7 @@ class BluetoothScanner(
       context.hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)
 
   fun status(): ScannerStatus {
-    if (!hasPermission()) return ScannerStatus.NO_PERMISSION
+    if (!hasPermission() || !context.hasPermission(Manifest.permission.BLUETOOTH_CONNECT)) return ScannerStatus.NO_PERMISSION
     if (locationManager?.isLocationEnabled != true) return ScannerStatus.LOCATION_OFF
     if (adapter?.isEnabled != true) return ScannerStatus.RADIO_OFF
     return ScannerStatus.OK
@@ -398,14 +407,14 @@ class BluetoothScanner(
       maybeRestartIfStalled()
       return
     }
-    if (!hasPermission()) return
+    if (status() != ScannerStatus.OK) return
     val a = adapter ?: return
     if (!a.isEnabled) return
     val scanner = a.bluetoothLeScanner ?: return
     val settings =
       ScanSettings
         .Builder()
-        .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+        .setScanMode(if (backgroundWatch) ScanSettings.SCAN_MODE_BALANCED else ScanSettings.SCAN_MODE_LOW_LATENCY)
         .setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
         .apply {
           // Default scanning is legacy-only; opt into extended + all PHYs where the radio
@@ -417,7 +426,7 @@ class BluetoothScanner(
           }
         }.build()
     try {
-      scanner.startScan(null, settings, callback)
+      scanner.startScan(if (backgroundWatch) watchFilters() else null, settings, callback)
       scanning = true
       scanStartedMs = SystemClock.elapsedRealtime()
       lastResultMs = scanStartedMs
@@ -466,6 +475,33 @@ class BluetoothScanner(
     startScan()
   }
 
+  @Volatile private var backgroundWatch = false
+
+  @Synchronized @SuppressLint("MissingPermission")
+  fun setWatchScan(enabled: Boolean) {
+    if (backgroundWatch == enabled) return
+    backgroundWatch = enabled
+    journal.interrupt(SystemClock.elapsedRealtime())
+    if (scanning) runCatching { adapter?.bluetoothLeScanner?.stopScan(callback) }
+    scanning = false
+    startScan()
+  }
+
+  private fun watchFilters(): List<android.bluetooth.le.ScanFilter> {
+    fun filter() = android.bluetooth.le.ScanFilter.Builder()
+    val uuid = android.os.ParcelUuid(java.util.UUID(0L, 0L))
+    return buildList {
+      // Real filters keep Android delivering matching advertisements with the display off.
+      add(filter().setServiceUuid(uuid, uuid).build())
+      for (company in listOf(0x004C, 0x01AB, 0x058E, 0x0D53, 0x0075, 0x00E0))
+        add(filter().setManufacturerData(company, byteArrayOf()).build())
+      if (android.os.Build.VERSION.SDK_INT >= 33) {
+        for (type in listOf(0x01, 0x08, 0x09, 0x16, 0x20, 0x21, 0xFF))
+          add(filter().setAdvertisingDataType(type).build())
+      }
+    }
+  }
+
   private fun enforceSizeCap() {
     val overflow = deviceCache.size - MAX_TRACKED_DEVICES
     if (overflow <= 0) return
@@ -480,6 +516,15 @@ class BluetoothScanner(
 
   private fun publishNow() {
     val status = status()
+    scanProblem.value = when {
+      status != ScannerStatus.OK -> "Scanning paused. Check Bluetooth, Location and permissions."
+      lastFailure != null -> "Android interrupted the Bluetooth scan. Retrying."
+      else -> null
+    }
+    if (backgroundWatch) {
+      if (status == ScannerStatus.OK) startScan()
+      return
+    }
     publishTraffic(status)
     if (status == ScannerStatus.OK) {
       startScan()

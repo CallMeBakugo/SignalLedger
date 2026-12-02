@@ -63,6 +63,48 @@ class RFMonitorService : Service() {
   private lateinit var bluetoothScanner: BluetoothScanner
   private lateinit var gnssScanner: GnssScanner
 
+  internal lateinit var watch: BackgroundWatch
+    private set
+  private val watchPrefs by lazy { getSharedPreferences("watch_mode", MODE_PRIVATE) }
+  private var surveyScope: CoroutineScope? = null
+  private var lastWatchNotice = -120_000L
+
+  private fun canWatch(): Boolean =
+    startedForeground && bluetoothScanner.status() == dev.thomasbuilds.spectre.model.ScannerStatus.OK &&
+      notifications.areNotificationsEnabled() &&
+      notifications.getNotificationChannel(WATCH_CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
+
+  internal fun setWatch(glasses: Boolean, patterns: Boolean): Boolean {
+    if ((glasses || patterns) && !canWatch()) return false
+    watch.configure(glasses, patterns)
+    watchPrefs.edit().putBoolean("glasses", glasses).putBoolean("patterns", patterns).apply()
+    if (!watch.state.value.active) notifications.cancel(WATCH_ALERT_ID)
+    if (glasses) notifications.cancel(GLASSES_NOTIFICATION)
+    updateSurveyMode()
+    refreshNotification()
+    return true
+  }
+
+  internal fun clearWatchHistory() {
+    watch.clear()
+    notifications.cancel(WATCH_ALERT_ID)
+  }
+
+  private fun watchIntent() = PendingIntent.getActivity(this, 3,
+    Intent(this, MainActivity::class.java).setAction(ACTION_SHOW_WATCH)
+      .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE)
+
+  private fun notifyWatch(alert: WatchAlert) {
+    val now = SystemClock.elapsedRealtime()
+    val quiet = now - lastWatchNotice < 120_000
+    val n = NotificationCompat.Builder(this, WATCH_CHANNEL)
+      .setSmallIcon(R.drawable.ic_notification).setContentTitle(alert.kind.title)
+      .setContentText("Tap to review the observations in Background watch.")
+      .setAutoCancel(true).setSilent(quiet).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+      .setContentIntent(watchIntent()).build()
+    try { notifications.notify(WATCH_ALERT_ID, n); if (!quiet) lastWatchNotice = now } catch (_: SecurityException) {}
+  }
+
   val glassesAlertsEnabled = MutableStateFlow(false)
   private var lastGlassesAlert: Long? = null
   private val notifications get() = getSystemService(NotificationManager::class.java)
@@ -76,7 +118,7 @@ class RFMonitorService : Service() {
   }
 
   @Synchronized private fun notifyGlasses(event: TrafficEvent) {
-    if (!glassesAlertsEnabled.value) return
+    if (!glassesAlertsEnabled.value || watch.state.value.glasses) return
     val now = SystemClock.elapsedRealtime()
     if (now - event.lastSeen > 10_000 || lastGlassesAlert?.let { now - it < 60_000 } == true) return
     val intent = Intent(this, MainActivity::class.java).setAction(ACTION_SHOW_GLASSES)
@@ -116,11 +158,13 @@ class RFMonitorService : Service() {
     object : DefaultLifecycleObserver {
       override fun onStart(owner: LifecycleOwner) {
         isAppForeground = true
+        updateSurveyMode()
         refreshNotification()
       }
 
       override fun onStop(owner: LifecycleOwner) {
         isAppForeground = false
+        updateSurveyMode()
         refreshNotification()
       }
     }
@@ -137,10 +181,23 @@ class RFMonitorService : Service() {
     val companyIds = CompanyIdLookup(this)
     cellularScanner = CellularScanner(this)
     wifiScanner = WifiScanner(this, oui)
-    bluetoothScanner = BluetoothScanner(this, oui, companyIds, ::notifyGlasses)
+    watch = BackgroundWatch(this, ::notifyWatch)
+    bluetoothScanner = BluetoothScanner(this, oui, companyIds, ::notifyGlasses, watch::observe)
     gnssScanner = GnssScanner(this)
 
     createNotificationChannel()
+    scope.launch {
+      bluetoothScanner.scanProblem.collect { problem ->
+        if (problem != null) watch.interrupt()
+        if (watch.state.value.active) refreshNotification()
+      }
+    }
+    scope.launch {
+      while (true) {
+        kotlinx.coroutines.delay(60_000)
+        watch.maintain()
+      }
+    }
     isAppForeground =
       ProcessLifecycleOwner
         .get()
@@ -226,6 +283,9 @@ class RFMonitorService : Service() {
     startId: Int
   ): Int {
     if (intent?.action == ACTION_SHUTDOWN) {
+      watchPrefs.edit().clear().apply()
+      watch.configure(false, false)
+      notifications.cancel(WATCH_ALERT_ID)
       sendBroadcast(Intent(ACTION_APP_SHUTDOWN).setPackage(packageName))
       stopSelf()
       return START_NOT_STICKY
@@ -237,12 +297,20 @@ class RFMonitorService : Service() {
         return START_NOT_STICKY
       }
     }
+    if (!watch.state.value.active) {
+      val glasses = watchPrefs.getBoolean("glasses", false)
+      val patterns = watchPrefs.getBoolean("patterns", false)
+      if (glasses || patterns) {
+        watch.configure(glasses, patterns)
+        updateSurveyMode()
+        refreshNotification()
+      }
+    }
     ensureScanning()
-    return START_NOT_STICKY
+    return if (watch.state.value.active) START_STICKY else START_NOT_STICKY
   }
 
   override fun onBind(intent: Intent?): IBinder {
-    ensureScanning()
     return binder
   }
 
@@ -263,6 +331,8 @@ class RFMonitorService : Service() {
     runCatching {
       ProcessLifecycleOwner.get().lifecycle.removeObserver(lifecycleObserver)
     }
+    watch.configure(false, false)
+    surveyScope?.cancel()
     setGlassesAlerts(false)
     bluetoothScanner.stop()
     gnssScanner.stop()
@@ -276,10 +346,8 @@ class RFMonitorService : Service() {
   private fun ensureScanning() {
     if (combineJob?.isActive == true) return
 
-    cellularScanner.start(scope)
     bluetoothScanner.start(scope)
-    gnssScanner.start(scope)
-    wifiScanner.start(scope)
+    updateSurveyMode(force = true)
 
     val composed =
       combine(
@@ -344,6 +412,25 @@ class RFMonitorService : Service() {
       }
   }
 
+  private fun updateSurveyMode(force: Boolean = false) {
+    if (!force && combineJob == null) return
+    val backgroundOnly = watch.state.value.active && !isAppForeground
+    bluetoothScanner.setWatchScan(backgroundOnly)
+    if (backgroundOnly && surveyScope != null) {
+      surveyScope?.cancel()
+      surveyScope = null
+      gnssScanner.stop()
+      wifiScanner.stop()
+      cellularScanner.stop()
+    } else if (!backgroundOnly && surveyScope == null) {
+      val sensors = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+      surveyScope = sensors
+      cellularScanner.start(sensors)
+      gnssScanner.start(sensors)
+      wifiScanner.start(sensors)
+    }
+  }
+
   private fun createNotificationChannel() {
     val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
 
@@ -361,6 +448,7 @@ class RFMonitorService : Service() {
       listOf(
         channel(CHANNEL_ID_QUIET, NotificationManager.IMPORTANCE_MIN),
         channel(CHANNEL_ID_VISIBLE, NotificationManager.IMPORTANCE_DEFAULT),
+        NotificationChannel(WATCH_CHANNEL, "Background watch alerts", NotificationManager.IMPORTANCE_DEFAULT),
         NotificationChannel(GLASSES_CHANNEL, "Smart glasses sightings", NotificationManager.IMPORTANCE_DEFAULT)
       )
     )
@@ -394,6 +482,13 @@ class RFMonitorService : Service() {
         Intent(this, RFMonitorService::class.java).setAction(ACTION_SHUTDOWN),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
       )
+    if (watch.state.value.active) {
+      val summary = bluetoothScanner.scanProblem.value ?: listOfNotNull("Smart glasses".takeIf { watch.state.value.glasses },
+        "device patterns".takeIf { watch.state.value.patterns }).joinToString(" and ")
+      return NotificationCompat.Builder(this, CHANNEL_ID_VISIBLE).setSmallIcon(R.drawable.ic_notification)
+        .setContentTitle("Background watch").setContentText(summary).setContentIntent(watchIntent())
+        .setOngoing(true).setSilent(true).setShowWhen(false).addAction(0, "Stop monitoring", shutdownPi).build()
+    }
     val channelId = if (isAppForeground) CHANNEL_ID_QUIET else CHANNEL_ID_VISIBLE
     return NotificationCompat
       .Builder(this, channelId)
@@ -417,7 +512,7 @@ class RFMonitorService : Service() {
   }
 
   private fun refreshNotification() {
-    if (startedForeground) startInForeground()
+    if (startedForeground) runCatching { notifications.notify(NOTIFICATION_ID, buildNotification()) }
   }
 
   private fun startInForeground(): Boolean =
@@ -445,6 +540,9 @@ class RFMonitorService : Service() {
   companion object {
     private const val TAG = "RFMonitor"
 
+    const val ACTION_SHOW_WATCH = "org.callmebakugo.signalledger.SHOW_WATCH"
+    private const val WATCH_CHANNEL = "background_watch_alerts"
+    private const val WATCH_ALERT_ID = 4
     const val ACTION_SHOW_GLASSES = "org.callmebakugo.signalledger.SHOW_GLASSES"
     private const val GLASSES_CHANNEL = "glasses_sightings"
     private const val GLASSES_NOTIFICATION = 2

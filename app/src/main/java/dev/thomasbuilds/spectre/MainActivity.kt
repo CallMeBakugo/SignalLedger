@@ -38,13 +38,15 @@ import dev.thomasbuilds.spectre.ui.SettingsScreen
 import dev.thomasbuilds.spectre.ui.theme.SpectreTheme
 import dev.thomasbuilds.spectre.viewmodel.SpectreViewModel
 
-enum class Screen { DASHBOARD, SETTINGS, RECON, HELP, TRAFFIC }
+enum class Screen { DASHBOARD, SETTINGS, RECON, HELP, TRAFFIC, WATCH }
 
 class MainActivity : ComponentActivity() {
+  private var openWatch by mutableStateOf(false)
   private var openGlasses by mutableStateOf(false)
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
+    openWatch = intent.action == RFMonitorService.ACTION_SHOW_WATCH
     openGlasses = intent.action == RFMonitorService.ACTION_SHOW_GLASSES
   }
 
@@ -80,6 +82,7 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    openWatch = savedInstanceState == null && intent.action == RFMonitorService.ACTION_SHOW_WATCH
     openGlasses = savedInstanceState == null && intent.action == RFMonitorService.ACTION_SHOW_GLASSES
     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     ContextCompat.registerReceiver(
@@ -111,6 +114,8 @@ class MainActivity : ComponentActivity() {
           }
         }
 
+        LaunchedEffect(openWatch) { if (openWatch) { screen = Screen.WATCH; openWatch = false } }
+
         val launcher =
           rememberLauncherForActivityResult(
             ActivityResultContracts.RequestMultiplePermissions()
@@ -122,8 +127,8 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(permissionsRequested) {
           if (!permissionsRequested) return@LaunchedEffect
           lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            viewModel.locationEnabled.collect { locOn ->
-              if (locOn) viewModel.ensureServiceRunning()
+            viewModel.locationEnabled.collect {
+              viewModel.ensureServiceRunning()
             }
           }
         }
@@ -152,6 +157,10 @@ class MainActivity : ComponentActivity() {
             TrafficScreen(viewModel, glassesRequest, onBack = { screen = Screen.DASHBOARD })
           }
 
+          screen == Screen.WATCH -> {
+            dev.thomasbuilds.spectre.ui.WatchScreen(viewModel) { screen = Screen.DASHBOARD }
+          }
+
           screen == Screen.RECON -> {
             ReconScreen(
               onBack = { screen = Screen.DASHBOARD }
@@ -170,6 +179,7 @@ class MainActivity : ComponentActivity() {
               settingsRepository = settingsRepository,
               onOpenSettings = { screen = Screen.SETTINGS },
               onOpenTraffic = { glassesRequest = 0; screen = Screen.TRAFFIC },
+              onOpenWatch = { screen = Screen.WATCH },
               onOpenRecon = { screen = Screen.RECON }
             )
           }

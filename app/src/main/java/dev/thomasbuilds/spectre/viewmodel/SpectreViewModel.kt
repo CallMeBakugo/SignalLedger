@@ -103,6 +103,19 @@ class SpectreViewModel(
   val traffic = boundService.flatMapLatest { it?.traffic ?: flowOf(TrafficSnapshot()) }
     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TrafficSnapshot())
 
+  internal val watchState = boundService.flatMapLatest { it?.watch?.state ?: flowOf(dev.thomasbuilds.spectre.service.WatchState()) }
+    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), dev.thomasbuilds.spectre.service.WatchState())
+
+  fun setWatch(glasses: Boolean, patterns: Boolean): Boolean {
+    val service = boundService.value ?: return false
+    val ok = service.setWatch(glasses, patterns)
+    // Deliver the new restart policy to Android with a new start command while the activity is visible.
+    if (ok) ensureServiceRunning()
+    return ok
+  }
+  fun muteWatch(key: String?) { boundService.value?.watch?.mute(key) }
+  fun clearWatch() { boundService.value?.clearWatchHistory() }
+
   val glassesAlerts = boundService.flatMapLatest { it?.glassesAlertsEnabled ?: flowOf(false) }
     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
@@ -113,11 +126,9 @@ class SpectreViewModel(
   fun bleRemoteDevice(mac: String): BluetoothDevice? = boundService.value?.bleRemoteDevice(mac)
 
   fun ensureServiceRunning() {
-    if (!lm.isLocationEnabled) return
     val ctx = getApplication<Application>()
     val intent = Intent(ctx, RFMonitorService::class.java)
-    val started = runCatching { ctx.startForegroundService(intent) }.isSuccess
-    if (!started) return
+    if (lm.isLocationEnabled) runCatching { ctx.startForegroundService(intent) }
     if (!isBound) {
       isBound = ctx.bindService(intent, connection, Context.BIND_AUTO_CREATE)
     }

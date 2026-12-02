@@ -80,7 +80,7 @@ fun PermissionsScreen(onContinue: () -> Unit) {
       Row(
         title = "Precise location",
         desc =
-          "Required by Android to enumerate Wi-Fi access points, GNSS satellites, Bluetooth devices, and cellular cell IDs. Location data stays on your device."
+          "Required by Android to enumerate Wi-Fi access points, GNSS satellites, Bluetooth devices, and cellular cell IDs. Device patterns use temporary phone locations to check for shared travel. Location data stays on your device."
       )
       Row(
         title = "Bluetooth scan",
@@ -88,7 +88,7 @@ fun PermissionsScreen(onContinue: () -> Unit) {
       )
       Row(
         title = "Notifications",
-        desc = "Show the ongoing monitor notification with your live RF exposure reading."
+        desc = "Show the ongoing monitor and alerts you enable for glasses and device patterns."
       )
       Row(
         title = "Network access",

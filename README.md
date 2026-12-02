@@ -32,6 +32,22 @@ The initial rules cover Ray-Ban and Oakley Meta. Signal Ledger compares the name
 
 These rules are heuristics. Other devices can advertise the same fields, and glasses can go quiet while worn. A match gives no information about recording. Release testing used synthetic advertisements. The published real-device observation and the Luxottica rule come from independent sources. [Ray-Ban hardware observation](https://github.com/colonelpanichacks/oui-spy-unified-blue/issues/38) · [OUI Spy detector rules](https://github.com/colonelpanichacks/ouispy-detector)
 
+## Background watch
+
+Open **Background watch** on the dashboard, select **Smart glasses**, **Device patterns**, or both, and tap **Start watch**. An Android foreground service keeps one Bluetooth scan running after you leave the app. While the app is in the background, watch mode uses balanced Bluetooth scanning and pauses the Wi-Fi, cellular and satellite surveys. Android requires Bluetooth, Location, precise location access, Nearby devices and enabled notifications for this mode. Stop the watch in the app to return to the regular survey, or use **Stop monitoring** in the ongoing notification to close the monitor.
+
+Glasses alerts use the corroborated Ray-Ban and Oakley Meta rules above. Device patterns consider unpaired BLE addresses and distinguish three observations:
+
+| Alert | Evidence needed |
+| --- | --- |
+| Device stayed nearby | At least 45 minutes, with observations in 24 or more minute-spaced samples and no gap longer than five minutes. A device in the same room can qualify. |
+| Device seen travelling with you | At least 20 minutes with 12 or more minute-spaced samples, no gap longer than five minutes, and three fresh phone locations. Every pair must be at least 200 metres apart after accounting for location uncertainty. |
+| Device returned repeatedly | Three encounters within 24 hours, each spanning at least a minute, with a gap of at least 30 minutes between encounters. |
+
+The ongoing notification opens the watch. Alert entries show the evidence and a local device label. Mute an address from an alert, unmute all, or clear the history. Up to 100 alerts are kept in private storage. Entries older than seven days are pruned on opening the monitor and while it runs. Alert evidence can include the advertised eyewear name. A locally salted identifier lets the app recognise a muted address. Location fixes, routes and raw Bluetooth addresses are never written to watch history. Stop or process loss resets the in-memory pattern baseline. The watch remembers its enabled modes across regular app launches. After a reboot, open the app to resume.
+
+These are observations of advertising addresses. A shared commute can qualify. Address rotation, a silent device, denied permissions, or Android background limits can hide encounters. Android 12 screen-off matching covers service UUIDs and selected manufacturer records. Android 13 and newer also match common advertisement field types. This mode cannot establish someone's intent, detect recording, or guarantee detection of a particular tracker model. Nearby Glasses and AirGuard inspired the workflows. [Nearby Glasses](https://github.com/yjeanrenaud/yj_nearbyglasses) · [AirGuard](https://github.com/seemoo-lab/AirGuard)
+
 ## Network tools
 
 Open **Network tools** on the dashboard. **Survey** runs the existing local TCP, mDNS and UPnP discovery once. **Changes** compares the last two completed address surveys, showing addresses newly seen or missing, hostname changes, and ports that gained or lost reachability. A missed response can also mean a sleeping device or a timeout. The scan covers its fixed common TCP ports on IPv4 prefixes /22 through /30. The live mDNS browser remains available outside those prefixes.

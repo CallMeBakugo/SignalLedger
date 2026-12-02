@@ -170,6 +170,7 @@ class CellularScanner(
   }
 
   fun start(scope: CoroutineScope) {
+    stopped = false
     if (hasPermission()) {
       syncSubscriptions()
       registerSubscriptionChangeListener()
