@@ -281,5 +281,5 @@ internal object HelpEntries {
     """Android limits 1 scan every 30 seconds. To disable this throttling and scan every 5 seconds, enable Developer options in your phone's settings and turn off "Wi-Fi scan throttling"."""
 
   val ReconScreen =
-    """Scans the local network you're connected to and lists the devices it finds, with the open ports and services on each. It combines direct port probing with mDNS and UPnP discovery, so it also catches devices that announce themselves, such as AirPlay, Chromecast, printers, and media servers."""
+    """Use Survey to find devices on your local network through TCP, mDNS and UPnP. After two completed surveys, Changes shows which addresses, hostnames and reachable ports changed. Open Diagnostics on an address to check it directly. The optional speed test contacts Cloudflare."""
 }

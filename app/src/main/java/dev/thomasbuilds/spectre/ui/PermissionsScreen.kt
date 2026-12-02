@@ -91,9 +91,9 @@ fun PermissionsScreen(onContinue: () -> Unit) {
         desc = "Show the ongoing monitor notification with your live RF exposure reading."
       )
       Row(
-        title = "Local network (internet)",
+        title = "Network access",
         desc =
-          "Discover hosts, probe ports, and browse mDNS services on the LAN you're connected to."
+          "Discover local devices and run the diagnostics you select. The optional speed test exchanges test data with Cloudflare."
       )
       Spacer(Modifier.height(36.dp))
       Button(

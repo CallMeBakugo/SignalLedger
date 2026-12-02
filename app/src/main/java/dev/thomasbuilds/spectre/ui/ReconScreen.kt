@@ -25,6 +25,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import dev.thomasbuilds.spectre.recon.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancelAndJoin
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -34,7 +41,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,16 +70,39 @@ import kotlinx.coroutines.withContext
 
 private const val DISCOVERY_WINDOW_MS = 8_000L
 
+private enum class NetworkTab(val title: String) { SURVEY("Survey"), HISTORY("Changes"), TOOLS("Diagnostics") }
+
 @Composable
 fun ReconScreen(onBack: () -> Unit) {
   val context = LocalContext.current
+  val connection by produceState<LanConnection?>(null, context) {
+    while (true) {
+      value = withContext(Dispatchers.IO) { currentLan(context) }
+      kotlinx.coroutines.delay(1500)
+    }
+  }
+  key(connection) { NetworkScreen(connection, onBack) }
+}
+
+@Composable
+private fun NetworkScreen(connection: LanConnection?, onBack: () -> Unit) {
+  val context = LocalContext.current
+  val store = remember { LanHistoryStore(context) }
+  var sessionHistory by remember { mutableStateOf(LanHistory()) }
+  val profile = connection?.key
+  val saved = remember(profile) { profile?.let(store::watch) }
+  val history = saved?.collectAsState(initial = LanHistory())?.value ?: sessionHistory
+  var tab by rememberSaveable { mutableStateOf(NetworkTab.SURVEY) }
+  var diagTarget by rememberSaveable { mutableStateOf(connection?.subnet?.gatewayIp.orEmpty()) }
+  var connectionDetails by remember { mutableStateOf("") }
+  var toolBusy by remember { mutableStateOf(false) }
+  var finished by rememberSaveable { mutableStateOf("") }
   val scanner = remember { LanScanner(context) }
   val mdnsScanner = remember { MdnsBrowser(context) }
   val ssdpScanner = remember { SsdpDiscovery(context) }
   val scope = rememberCoroutineScope()
 
-  var subnet by remember { mutableStateOf<SubnetInfo?>(null) }
-  var diagnostic by remember { mutableStateOf("") }
+  val subnet = connection?.subnet
   val hostsFlow = remember { MutableStateFlow<List<HostInfo>>(emptyList()) }
   val mdnsFlow = remember { MutableStateFlow<List<MdnsService>>(emptyList()) }
   val hosts by hostsFlow.collectAsState()
@@ -81,59 +110,67 @@ fun ReconScreen(onBack: () -> Unit) {
   var scanning by remember { mutableStateOf(false) }
   var scanJob by remember { mutableStateOf<Job?>(null) }
   var expandedHost by remember { mutableStateOf<String?>(null) }
-  var showDiagnostic by remember { mutableStateOf(false) }
   var localBlocked by remember { mutableStateOf(false) }
 
-  LaunchedEffect(Unit) {
-    while (subnet == null) {
-      val info = withContext(Dispatchers.IO) { scanner.currentSubnet() }
-      subnet = info
-      diagnostic = scanner.lastDiagnostic
-      if (info != null) break
-      kotlinx.coroutines.delay(2_000)
-    }
-  }
-
-  val startScan = {
+  val startScan = start@{
+    if (scanning || connection == null || toolBusy) return@start
     hostsFlow.value = emptyList()
     mdnsFlow.value = emptyList()
     localBlocked = false
+    finished = ""
     scanning = true
     scanJob =
       scope.launch {
-        val net = subnet ?: return@launch
-        val startMs = SystemClock.elapsedRealtime()
-        val hostJob =
-          launch {
-            scanner.scanHosts(net).collect { host ->
-              hostsFlow.update { list ->
-                (list.filterNot { it.ip == host.ip } + ReconMerge.mergeHost(list, host))
-                  .sortedBy { ReconMerge.ipToLong(it.ip) }
+        try {
+          val net = connection.subnet
+          check(withContext(Dispatchers.IO) { currentLan(context) } == connection) { "Connection changed. Start a new scan." }
+          kotlinx.coroutines.coroutineScope {
+            val startMs = SystemClock.elapsedRealtime()
+            val hostJob =
+              launch {
+                scanner.scanHosts(net, network = connection.network).collect { host ->
+                  hostsFlow.update { list ->
+                    (list.filterNot { it.ip == host.ip } + ReconMerge.mergeHost(list, host))
+                      .sortedBy { ReconMerge.ipToLong(it.ip) }
+                  }
+                }
               }
-            }
-          }
-        val mdnsJob =
-          launch {
-            mdnsScanner.discoverAll().collect { svc ->
-              mdnsFlow.update { it + svc }
-            }
-          }
-        val ssdpJob =
-          launch {
-            ssdpScanner.scan().collect { device ->
-              hostsFlow.update { list ->
-                (list.filterNot { it.ip == device.ip } + ReconMerge.mergeSsdp(list, device))
-                  .sortedBy { ReconMerge.ipToLong(it.ip) }
+            val mdnsJob =
+              launch {
+                mdnsScanner.discoverAll().collect { svc ->
+                  mdnsFlow.update { it + svc }
+                }
               }
-            }
+            val ssdpJob =
+              launch {
+                ssdpScanner.scan().collect { device ->
+                  hostsFlow.update { list ->
+                    (list.filterNot { it.ip == device.ip } + ReconMerge.mergeSsdp(list, device))
+                      .sortedBy { ReconMerge.ipToLong(it.ip) }
+                  }
+                }
+              }
+            hostJob.join()
+            localBlocked = scanner.localAccessBlocked
+            ssdpJob.join()
+            val remaining = DISCOVERY_WINDOW_MS - (SystemClock.elapsedRealtime() - startMs)
+            if (remaining > 0) kotlinx.coroutines.delay(remaining)
+            mdnsJob.cancelAndJoin()
           }
-        hostJob.join()
-        localBlocked = scanner.localAccessBlocked
-        ssdpJob.join()
-        val remaining = DISCOVERY_WINDOW_MS - (SystemClock.elapsedRealtime() - startMs)
-        if (remaining > 0) kotlinx.coroutines.delay(remaining)
-        mdnsJob.cancel()
-        scanning = false
+          if (localBlocked) {
+            finished = "LAN access was blocked. The previous baseline was kept."
+          } else if (net.prefixLength !in 22..30) {
+            finished = "Service discovery only on this subnet. Address comparisons require an IPv4 prefix from /22 to /30."
+          } else if (withContext(Dispatchers.IO) { currentLan(context) } == connection) {
+            val snapshot = LanSnapshot(System.currentTimeMillis(), hostsFlow.value.map {
+              ObservedHost(it.ip, it.hostname.orEmpty().take(255), it.openPorts.toSet())
+            })
+            if (profile == null) sessionHistory = sessionHistory.record(snapshot) else store.save(profile, snapshot)
+            finished = "Scan complete. Open Changes to review ${snapshot.hosts.size} observed addresses."
+          } else finished = "Connection changed. Run a new scan."
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { finished = "Scan interrupted. ${e.localizedMessage.orEmpty()}" }
+        finally { scanning = false }
       }
   }
 
@@ -156,8 +193,30 @@ fun ReconScreen(onBack: () -> Unit) {
   val insets = WindowInsets.safeDrawing.asPaddingValues()
   Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
     Column(modifier = Modifier.fillMaxSize().padding(insets)) {
-      BackTopBar(title = "Local network scan", onBack = onBack) {
+      BackTopBar(title = "Network tools", onBack = onBack) {
         InfoButton(title = "Local network scan", body = HelpEntries.ReconScreen)
+      }
+      Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        NetworkTab.entries.forEach { item ->
+          FilterChip(selected = tab == item, onClick = { tab = item }, enabled = !toolBusy, label = { Text(item.title) })
+        }
+      }
+      if (tab == NetworkTab.HISTORY) {
+        LanHistoryPanel(history, profile != null, scanning, onLabel = { host, label ->
+          if (profile != null) scope.launch { store.label(profile, host, label) }
+          else sessionHistory = sessionHistory.copy(familiar = sessionHistory.familiar.toMutableMap().apply {
+            if (label.isBlank()) remove(host.labelKey) else put(host.labelKey, label)
+          })
+        }, onForget = {
+          if (profile != null) scope.launch { store.forget(profile) } else sessionHistory = LanHistory()
+        }, onInspect = { diagTarget = it; tab = NetworkTab.TOOLS })
+        return@Column
+      }
+      if (tab == NetworkTab.TOOLS) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+          NetworkDiagnosticsPanel(diagTarget, connection, enabled = !scanning, onBusy = { toolBusy = it })
+        }
+        return@Column
       }
       Column(
         modifier =
@@ -166,18 +225,18 @@ fun ReconScreen(onBack: () -> Unit) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 8.dp)
       ) {
-        SubnetCard(subnet)
+        SubnetCard(subnet, connection?.ssid)
+        if (connection == null) {
+          OutlinedButton(onClick = {
+            scope.launch {
+              connectionDetails = withContext(Dispatchers.IO) { scanner.currentSubnet(); scanner.lastDiagnostic }
+            }
+          }) { Text("Show connection details") }
+          if (connectionDetails.isNotEmpty()) Text(connectionDetails, style = MaterialTheme.typography.bodySmall)
+        }
         if (localBlocked) {
           Spacer(Modifier.height(8.dp))
           LocalBlockedCard()
-        }
-        if (subnet == null && diagnostic.isNotBlank()) {
-          Spacer(Modifier.height(8.dp))
-          DiagnosticCard(
-            text = diagnostic,
-            expanded = showDiagnostic,
-            onToggle = { showDiagnostic = !showDiagnostic }
-          )
         }
         Spacer(Modifier.height(16.dp))
 
@@ -210,7 +269,7 @@ fun ReconScreen(onBack: () -> Unit) {
           if (scanning) {
             OutlinedButton(onClick = {
               scanJob?.cancel()
-              scanning = false
+              finished = "Scan stopped. The previous baseline was kept."
             }) {
               Text("Stop")
             }
@@ -219,11 +278,13 @@ fun ReconScreen(onBack: () -> Unit) {
 
         Spacer(Modifier.height(16.dp))
 
+        if (finished.isNotEmpty()) Text(finished, Modifier.padding(bottom = 8.dp))
         if (hosts.isNotEmpty()) {
           SectionLabel("Hosts (${hosts.size})")
           hosts.forEach { host ->
             HostRow(
               host = host,
+              onInspect = { diagTarget = host.ip; tab = NetworkTab.TOOLS },
               expanded = expandedHost == host.ip,
               onClick = {
                 expandedHost = if (expandedHost == host.ip) null else host.ip
@@ -241,7 +302,7 @@ fun ReconScreen(onBack: () -> Unit) {
           }
         }
 
-        if (!scanning && hosts.isEmpty() && mdns.isEmpty()) {
+        if (!scanning && finished.isEmpty() && hosts.isEmpty() && mdns.isEmpty()) {
           Spacer(Modifier.height(24.dp))
           Text(
             "Tap Scan to enumerate hosts on the LAN you're connected to.\n\nHost discovery uses TCP connect probes on common ports. mDNS uses Android's NsdManager to list services advertising on the network (AirPlay, Chromecast, IPP printers, Plex, etc.). Scanning is limited to your current LAN.",
@@ -279,50 +340,7 @@ private fun LocalBlockedCard() {
 }
 
 @Composable
-private fun DiagnosticCard(
-  text: String,
-  expanded: Boolean,
-  onToggle: () -> Unit
-) {
-  Card(
-    modifier = Modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(10.dp),
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-  ) {
-    Column(
-      modifier =
-        Modifier
-          .fillMaxWidth()
-          .clickable(onClick = onToggle)
-          .padding(horizontal = 14.dp, vertical = 10.dp)
-    ) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-          "Subnet diagnostic",
-          style = MaterialTheme.typography.titleSmall,
-          color = MaterialTheme.colorScheme.error,
-          modifier = Modifier.weight(1f)
-        )
-        Text(
-          if (expanded) "hide" else "show",
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.primary
-        )
-      }
-      AnimatedVisibility(visible = expanded) {
-        Text(
-          text,
-          style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-          color = MaterialTheme.colorScheme.onSurface,
-          modifier = Modifier.padding(top = 8.dp)
-        )
-      }
-    }
-  }
-}
-
-@Composable
-private fun SubnetCard(subnet: SubnetInfo?) {
+private fun SubnetCard(subnet: SubnetInfo?, ssid: String?) {
   Card(
     modifier = Modifier.fillMaxWidth(),
     shape = RoundedCornerShape(14.dp),
@@ -342,6 +360,7 @@ private fun SubnetCard(subnet: SubnetInfo?) {
           color = MaterialTheme.colorScheme.onSurfaceVariant
         )
       } else {
+        ssid?.let { InfoRow("Wi-Fi", it) }
         InfoRow("Local IP", subnet.localIp)
         InfoRow("Gateway", subnet.gatewayIp ?: "—")
         InfoRow("CIDR", "/${subnet.prefixLength}")
@@ -355,6 +374,7 @@ private fun SubnetCard(subnet: SubnetInfo?) {
 private fun HostRow(
   host: HostInfo,
   expanded: Boolean,
+  onInspect: () -> Unit,
   onClick: () -> Unit
 ) {
   Card(
@@ -404,6 +424,7 @@ private fun HostRow(
       }
       AnimatedVisibility(visible = expanded) {
         Column(modifier = Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          OutlinedButton(onClick = onInspect) { Text("Check this host") }
           host.ssdpLocation?.let { loc ->
             Text(
               "Device XML: $loc",

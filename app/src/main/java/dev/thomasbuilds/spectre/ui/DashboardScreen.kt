@@ -239,6 +239,12 @@ fun DashboardScreen(
         TrafficEntry(viewModel, onOpenTraffic)
       }
 
+      item(key = "network-tools") {
+        androidx.compose.material3.OutlinedButton(onClick = onOpenRecon, modifier = Modifier.fillMaxWidth()) {
+          Text("Network tools")
+        }
+      }
+
       item(key = "gauge") {
         Spacer(Modifier.height(24.dp))
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {

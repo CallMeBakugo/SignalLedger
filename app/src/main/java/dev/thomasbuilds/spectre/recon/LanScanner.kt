@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -226,7 +228,8 @@ class LanScanner(
   fun scanHosts(
     subnet: SubnetInfo,
     probePorts: List<Int> = DISCOVERY_PORTS,
-    timeoutMs: Int = 1500
+    timeoutMs: Int = 1500,
+    network: Network? = LocalNetwork.pick(context)
   ): Flow<HostInfo> =
     channelFlow {
       localAccessBlocked = false
@@ -234,28 +237,30 @@ class LanScanner(
       // Pin the scan to the local non-VPN network so LAN probes can't leak into a VPN tunnel and
       // get wildcard-answered for every address (process-scoped; restored in finally).
       val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-      val localNet = LocalNetwork.pick(context)
-      val previousBound = cm?.boundNetworkForProcess
-      if (cm != null && localNet != null) cm.bindProcessToNetwork(localNet)
-      try {
-        val hostCount = AtomicInteger(0)
-        val signatures = ConcurrentHashMap.newKeySet<String>()
-        withContext(io) {
-          coroutineScope {
-            ips.forEach { ip ->
-              launch {
-                probeHost(ip, probePorts, timeoutMs)?.let {
-                  hostCount.incrementAndGet()
-                  signatures.add(it.openPorts.joinToString(","))
-                  send(it)
+      val localNet = network ?: error("The local network is unavailable.")
+      bindLock.withLock {
+        val previousBound = cm?.boundNetworkForProcess
+        check(cm?.bindProcessToNetwork(localNet) == true) { "Android blocked access to this network." }
+        try {
+          val hostCount = AtomicInteger(0)
+          val signatures = ConcurrentHashMap.newKeySet<String>()
+          withContext(io) {
+            coroutineScope {
+              ips.forEach { ip ->
+                launch {
+                  probeHost(ip, probePorts, timeoutMs)?.let {
+                    hostCount.incrementAndGet()
+                    signatures.add(it.openPorts.joinToString(","))
+                    send(it)
+                  }
                 }
               }
             }
           }
+          Log.i(TAG, "scan done: pinned=$localNet hosts=${hostCount.get()} signatures=${signatures.size}")
+        } finally {
+          cm.bindProcessToNetwork(previousBound)
         }
-        Log.i(TAG, "scan done: pinned=$localNet hosts=${hostCount.get()} signatures=${signatures.size}")
-      } finally {
-        if (cm != null && localNet != null) cm.bindProcessToNetwork(previousBound)
       }
     }
 
@@ -416,6 +421,7 @@ class LanScanner(
   }
 
   companion object {
+    private val bindLock = Mutex()
     private const val TAG = "LanScanner"
 
     private val VPN_INTERFACE_PREFIXES =

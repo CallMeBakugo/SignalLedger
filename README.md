@@ -32,6 +32,14 @@ The initial rules cover Ray-Ban and Oakley Meta. Signal Ledger compares the name
 
 These rules are heuristics. Other devices can advertise the same fields, and glasses can go quiet while worn. A match gives no information about recording. Release testing used synthetic advertisements. The published real-device observation and the Luxottica rule come from independent sources. [Ray-Ban hardware observation](https://github.com/colonelpanichacks/oui-spy-unified-blue/issues/38) · [OUI Spy detector rules](https://github.com/colonelpanichacks/ouispy-detector)
 
+## Network tools
+
+Open **Network tools** on the dashboard. **Survey** runs the existing local TCP, mDNS and UPnP discovery once. **Changes** compares the last two completed address surveys, showing addresses newly seen or missing, hostname changes, and ports that gained or lost reachability. A missed response can also mean a sleeping device or a timeout. The scan covers its fixed common TCP ports on IPv4 prefixes /22 through /30. The live mDNS browser remains available outside those prefixes.
+
+Choose **Mark familiar** to label an observed IP and hostname on this network. DHCP can reassign an address, and an address without a hostname has only its IP for identification. Survey data stays in app-private storage. A Wi-Fi profile is keyed by the access point, IPv4 subnet and gateway. Roaming to another access point can create another profile. Up to 16 profiles keep two completed scans each. Ethernet and Wi-Fi with a hidden access-point identifier keep comparisons in memory while the screen is open. Stopping a scan preserves the previous baseline. Clear an individual profile under **Changes** or clear all profiles in **Settings → Network history**.
+
+**Diagnostics** includes three-packet ping, forward and reverse DNS, a single TCP service check, Wake-on-LAN and a quick transfer-speed test. Tap **Diagnostics** on a saved address to use it as the target. Wake-on-LAN sends a magic packet to the local subnet after you enter a device MAC. A successful send means the packet left the app. The speed test explicitly contacts Cloudflare and transfers 4 MiB down and 1 MiB up, including request setup time in each measurement. It runs only when started. [Cloudflare speed test endpoints](https://github.com/cloudflare/speedtest)
+
 ## Device tools
 
 The dashboard includes Spectre’s Wi-Fi, cellular, GNSS, and Bluetooth views. The Bluetooth device details include a GATT inspector for connecting to a selected peripheral and reading or writing characteristics it exposes. The Bluetooth list includes the iBeacon transmitter on supported hardware. The connected Wi-Fi access point exposes the local-network survey. Android permissions, radio hardware, network configuration, and the peripheral determine which measurements and operations are available.

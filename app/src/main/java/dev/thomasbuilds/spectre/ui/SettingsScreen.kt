@@ -29,6 +29,12 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.platform.LocalContext
+import dev.thomasbuilds.spectre.recon.LanHistoryStore
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -52,6 +58,19 @@ fun SettingsScreen(
   onOpenHelp: () -> Unit
 ) {
   val scope = rememberCoroutineScope()
+  val context = LocalContext.current
+  val history = remember { LanHistoryStore(context) }
+  var confirmForget by remember { mutableStateOf(false) }
+  var historyStatus by remember { mutableStateOf("") }
+  if (confirmForget) AlertDialog(onDismissRequest = { confirmForget = false },
+    title = { Text("Forget all LAN history?") }, text = { Text("Delete locally saved network scans and familiar-address labels.") },
+    confirmButton = { TextButton(onClick = {
+      confirmForget = false
+      scope.launch {
+        try { history.forgetAll(); historyStatus = "Saved LAN history cleared." }
+        catch (_: java.io.IOException) { historyStatus = "Could not clear LAN history." }
+      }
+    }) { Text("Forget all") } }, dismissButton = { TextButton(onClick = { confirmForget = false }) { Text("Cancel") } })
   val settings by repository.settings.collectAsStateWithLifecycle(initialValue = Settings.DEFAULTS)
 
   val insets = WindowInsets.safeDrawing.asPaddingValues()
@@ -84,6 +103,10 @@ fun SettingsScreen(
               onClick = { scope.launch { repository.setThemeMode(mode) } }
             )
           }
+        }
+        Section(title = "Network history", icon = Icons.Outlined.Info) {
+          TextButton(onClick = { confirmForget = true }) { Text("Forget all LAN history") }
+          if (historyStatus.isNotEmpty()) Text(historyStatus, Modifier.padding(12.dp))
         }
         Section(title = "Help", icon = Icons.AutoMirrored.Rounded.HelpOutline) {
           Row(
