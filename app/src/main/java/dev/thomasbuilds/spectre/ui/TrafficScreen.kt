@@ -52,16 +52,22 @@ internal fun TrafficEntry(viewModel: SpectreViewModel, onOpen: () -> Unit) {
 }
 
 private enum class Category(val title: String, vararg val kinds: TrafficKind) {
-  ALL("All"), PRESENCE("Presence", TrafficKind.FIRST, TrafficKind.QUIET, TrafficKind.RETURN),
+  ALL("All"), GLASSES("Glasses", TrafficKind.GLASSES), PRESENCE("Presence", TrafficKind.FIRST, TrafficKind.QUIET, TrafficKind.RETURN),
   CHANGES("Changes", TrafficKind.PROFILE, TrafficKind.SIGNAL), BURSTS("Repeats", TrafficKind.BURST)
 }
 
 @Composable
-internal fun TrafficScreen(viewModel: SpectreViewModel, onBack: () -> Unit) {
+internal fun TrafficScreen(viewModel: SpectreViewModel, glassesRequest: Int, onBack: () -> Unit) {
   val traffic by viewModel.traffic.collectAsStateWithLifecycle()
   val radio by viewModel.state.collectAsStateWithLifecycle()
-  var category by rememberSaveable { mutableStateOf(Category.ALL) }
+  val alerts by viewModel.glassesAlerts.collectAsStateWithLifecycle()
+  val context = androidx.compose.ui.platform.LocalContext.current
+  var showNotificationSettings by remember { mutableStateOf(false) }
+  var category by rememberSaveable(glassesRequest) {
+    mutableStateOf(if (glassesRequest > 0) Category.GLASSES else Category.ALL)
+  }
   var selected by remember { mutableStateOf<TrafficEvent?>(null) }
+  LaunchedEffect(glassesRequest) { if (glassesRequest > 0) selected = null }
   var confirmClear by rememberSaveable { mutableStateOf(false) }
   var checkStart by rememberSaveable { mutableLongStateOf(-1L) }
   var checkResult by rememberSaveable { mutableStateOf<String?>(null) }
@@ -101,10 +107,24 @@ internal fun TrafficScreen(viewModel: SpectreViewModel, onBack: () -> Unit) {
           }
         }
       }
+      if (category == Category.GLASSES) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+          Text("Notify on new matches this session", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+          Switch(checked = alerts, enabled = unavailable == null || alerts,
+            onCheckedChange = { enabled -> showNotificationSettings = !viewModel.setGlassesAlerts(enabled) },
+            modifier = Modifier.semantics { contentDescription = "Glasses notifications" })
+        }
+        if (showNotificationSettings) TextButton(onClick = {
+          context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName))
+          showNotificationSettings = false
+        }) { Text("Open Android notification settings") }
+      }
       HorizontalDivider()
       LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
         if (visible.isEmpty()) item {
           val message = when {
+            category == Category.GLASSES -> "No matching eyewear advertisements in this session. A quiet scan can miss glasses."
             category == Category.BURSTS -> "A repeat appears when five addresses send identical advertisement bytes within ten seconds."
             category == Category.CHANGES -> "Changes appear when advertised fields change twice in a row or three signal readings shift by at least 12 dB."
             unavailable != null -> "Waiting for scanning to resume."
@@ -119,6 +139,10 @@ internal fun TrafficScreen(viewModel: SpectreViewModel, onBack: () -> Unit) {
               Text(eventTime(event.time), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall)
             }
             Text(event.label, style = MaterialTheme.typography.bodyMedium)
+            if (event.kind == TrafficKind.GLASSES) Text(
+              "${event.reports} matching reports · Last heard ${eventTime(event.lastSeen)}",
+              style = MaterialTheme.typography.labelSmall)
+
             Text(event.evidence, style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
@@ -135,13 +159,17 @@ internal fun TrafficScreen(viewModel: SpectreViewModel, onBack: () -> Unit) {
   if (checkResult != null) AlertDialog(onDismissRequest = { checkResult = null },
     title = { Text("Beacon check") }, text = { Text(checkResult.orEmpty()) },
     confirmButton = { TextButton(onClick = { checkResult = null }) { Text("Done") } })
-  selected?.let { event ->
+  selected?.let { original ->
+    val event = traffic.events.firstOrNull { it.id == original.id } ?: original
     AlertDialog(onDismissRequest = { selected = null }, title = { Text(event.kind.label) },
       text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text(event.label, fontWeight = FontWeight.SemiBold)
           if (event.label != event.address) Text(event.address, fontFamily = FontFamily.Monospace)
-          Text(eventTime(event.time))
+          if (event.kind == TrafficKind.GLASSES) {
+            Text("First heard ${eventTime(event.time)} · Last heard ${eventTime(event.lastSeen)}")
+            Text("${event.reports} matching reports. Recording status is unknown.")
+          } else Text(eventTime(event.time))
           Text(event.evidence)
           HorizontalDivider()
           SignalHistory(traffic.traces[event.address].orEmpty())

@@ -103,6 +103,11 @@ class SpectreViewModel(
   val traffic = boundService.flatMapLatest { it?.traffic ?: flowOf(TrafficSnapshot()) }
     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TrafficSnapshot())
 
+  val glassesAlerts = boundService.flatMapLatest { it?.glassesAlertsEnabled ?: flowOf(false) }
+    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+  fun setGlassesAlerts(enabled: Boolean) = boundService.value?.setGlassesAlerts(enabled) == true
+
   fun clearTraffic() = boundService.value?.clearTraffic()
 
   fun bleRemoteDevice(mac: String): BluetoothDevice? = boundService.value?.bleRemoteDevice(mac)

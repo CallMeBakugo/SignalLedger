@@ -18,6 +18,8 @@ import android.net.NetworkCapabilities
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
+import dev.thomasbuilds.spectre.analysis.TrafficEvent
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -61,6 +63,40 @@ class RFMonitorService : Service() {
   private lateinit var bluetoothScanner: BluetoothScanner
   private lateinit var gnssScanner: GnssScanner
 
+  val glassesAlertsEnabled = MutableStateFlow(false)
+  private var lastGlassesAlert: Long? = null
+  private val notifications get() = getSystemService(NotificationManager::class.java)
+
+  @Synchronized fun setGlassesAlerts(enabled: Boolean): Boolean {
+    if (enabled && (!notifications.areNotificationsEnabled() ||
+        notifications.getNotificationChannel(GLASSES_CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE)) return false
+    glassesAlertsEnabled.value = enabled
+    if (!enabled) notifications.cancel(GLASSES_NOTIFICATION)
+    return true
+  }
+
+  @Synchronized private fun notifyGlasses(event: TrafficEvent) {
+    if (!glassesAlertsEnabled.value) return
+    val now = SystemClock.elapsedRealtime()
+    if (now - event.lastSeen > 10_000 || lastGlassesAlert?.let { now - it < 60_000 } == true) return
+    val intent = Intent(this, MainActivity::class.java).setAction(ACTION_SHOW_GLASSES)
+      .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    val notification = NotificationCompat.Builder(this, GLASSES_CHANNEL)
+      .setSmallIcon(R.drawable.ic_notification)
+      .setContentTitle("Possible smart glasses")
+      .setContentText("Nearby Bluetooth evidence matched. Tap to review the sighting.")
+      .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+      .setAutoCancel(true)
+      .setContentIntent(PendingIntent.getActivity(this, 2, intent, PendingIntent.FLAG_IMMUTABLE))
+      .build()
+    try {
+      notifications.notify(GLASSES_NOTIFICATION, notification)
+      lastGlassesAlert = now
+    } catch (_: SecurityException) {
+      glassesAlertsEnabled.value = false
+    }
+  }
+
   val traffic get() = bluetoothScanner.traffic
   fun clearTraffic() = bluetoothScanner.clearTraffic()
 
@@ -101,7 +137,7 @@ class RFMonitorService : Service() {
     val companyIds = CompanyIdLookup(this)
     cellularScanner = CellularScanner(this)
     wifiScanner = WifiScanner(this, oui)
-    bluetoothScanner = BluetoothScanner(this, oui, companyIds)
+    bluetoothScanner = BluetoothScanner(this, oui, companyIds, ::notifyGlasses)
     gnssScanner = GnssScanner(this)
 
     createNotificationChannel()
@@ -227,6 +263,7 @@ class RFMonitorService : Service() {
     runCatching {
       ProcessLifecycleOwner.get().lifecycle.removeObserver(lifecycleObserver)
     }
+    setGlassesAlerts(false)
     bluetoothScanner.stop()
     gnssScanner.stop()
     wifiScanner.stop()
@@ -323,7 +360,8 @@ class RFMonitorService : Service() {
     nm.createNotificationChannels(
       listOf(
         channel(CHANNEL_ID_QUIET, NotificationManager.IMPORTANCE_MIN),
-        channel(CHANNEL_ID_VISIBLE, NotificationManager.IMPORTANCE_DEFAULT)
+        channel(CHANNEL_ID_VISIBLE, NotificationManager.IMPORTANCE_DEFAULT),
+        NotificationChannel(GLASSES_CHANNEL, "Smart glasses sightings", NotificationManager.IMPORTANCE_DEFAULT)
       )
     )
   }
@@ -407,6 +445,9 @@ class RFMonitorService : Service() {
   companion object {
     private const val TAG = "RFMonitor"
 
+    const val ACTION_SHOW_GLASSES = "org.callmebakugo.signalledger.SHOW_GLASSES"
+    private const val GLASSES_CHANNEL = "glasses_sightings"
+    private const val GLASSES_NOTIFICATION = 2
     const val CHANNEL_ID_QUIET = "spectre_quiet"
     const val CHANNEL_ID_VISIBLE = "spectre_visible"
     const val NOTIFICATION_ID = 1

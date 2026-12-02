@@ -11,6 +11,8 @@ import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.location.LocationManager
 import android.os.SystemClock
+import dev.thomasbuilds.spectre.analysis.GlassesDetector
+import dev.thomasbuilds.spectre.analysis.TrafficEvent
 import android.util.Base64
 import android.util.Log
 import dev.thomasbuilds.spectre.analysis.AdvertFields
@@ -48,7 +50,8 @@ import java.util.concurrent.ConcurrentHashMap
 class BluetoothScanner(
   private val context: Context,
   private val oui: OuiLookup,
-  private val companies: CompanyIdLookup
+  private val companies: CompanyIdLookup,
+  private val onGlassesSighting: (TrafficEvent) -> Unit
 ) {
   private val manager: BluetoothManager? =
     context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
@@ -165,8 +168,8 @@ class BluetoothScanner(
     if (record != null) {
       val manufacturer = record.manufacturerSpecificData
       val ids = (0 until manufacturer.size()).map { manufacturer.keyAt(it) }
-      val services = (record.serviceUuids.orEmpty() + record.serviceData.orEmpty().keys)
-        .map { shortenUuid(it.uuid.toString()) }.distinct().sorted()
+      val uuids = (record.serviceUuids.orEmpty() + record.serviceData.orEmpty().keys).map { it.uuid }
+      val services = uuids.map { shortenUuid(it.toString()) }.distinct().sorted()
       val fields = AdvertFields(
         record.deviceName.orEmpty(),
         ids.joinToString { companies.name(it)?.let { label -> "$label ($it)" } ?: it.toString() },
@@ -175,7 +178,9 @@ class BluetoothScanner(
       val bytes = record.bytes
       val key = if (bytes.isNotEmpty()) Base64.encodeToString(bytes, Base64.NO_WRAP) else null
       val testBeacon = LedgerBeacon.matches(manufacturer.get(0x004C))
-      journal.observe(result.timestampNanos / 1_000_000, mac, fields, key, rssi, testBeacon)
+      val glasses = GlassesDetector.match(fields.name, ids, uuids)
+      journal.observe(result.timestampNanos / 1_000_000, mac, fields, key, rssi, testBeacon, glasses)
+        ?.let(onGlassesSighting)
     }
     val previous = deviceCache[mac]
     val sampleCount = (previous?.sampleCount ?: 0) + 1

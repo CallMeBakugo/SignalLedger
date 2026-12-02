@@ -15,6 +15,23 @@ Signal Ledger is an Android 12+ wireless survey app. Open **Bluetooth timeline**
 
 The graph shows up to 60 sampled readings per address. The journal keeps up to 240 events, 256 recent addresses, and 256 repeat-detection windows in memory. It starts a fresh baseline after a scanning interruption or a 30-second gap in all observations. **Clear** erases the journal and starts over. Stopping the monitoring service ends the session. The journal has no disk storage or upload feature.
 
+## Smart glasses
+
+Open **Bluetooth timeline → Glasses** during a survey. Each possible sighting shows the matching fields, first and latest report times, number of matching reports, and recent signal strength. Repeated reports from one address update its row. A rotating address or a gap in scan coverage can start another sighting. Everything stays in the current in-memory journal.
+
+The initial rules cover Ray-Ban and Oakley Meta. Signal Ledger compares the name, manufacturer IDs, and service UUIDs in each individual Android scan record. A manufacturer ID alone stays in the ordinary Bluetooth details. A Quest or Oculus name excludes the record.
+
+| Observed fields | Result |
+| --- | --- |
+| Ray-Ban or Oakley Meta name prefix alone | Timeline entry with the advertised name as evidence |
+| Meta company ID 0x01AB and service 0xFD5F | Timeline entry for an ambiguous combination reported on physical Ray-Ban Meta glasses |
+| Luxottica company ID 0x0D53 and service 0xFD5F | Timeline entry eligible for an optional notification |
+| Eyewear name prefix plus a recognized Meta or Luxottica company ID or service 0xFD5F | Timeline entry eligible for an optional notification |
+
+**Notify on new matches this session** starts off. It applies to newly corroborated sightings and limits alerts to one per sighting and one per minute across the session. Stopping the monitor ends the opt-in. The matcher uses the running survey and needs no additional Bluetooth permissions.
+
+These rules are heuristics. Other devices can advertise the same fields, and glasses can go quiet while worn. A match gives no information about recording. Release testing used synthetic advertisements. The published real-device observation and the Luxottica rule come from independent sources. [Ray-Ban hardware observation](https://github.com/colonelpanichacks/oui-spy-unified-blue/issues/38) · [OUI Spy detector rules](https://github.com/colonelpanichacks/ouispy-detector)
+
 ## Device tools
 
 The dashboard includes Spectre’s Wi-Fi, cellular, GNSS, and Bluetooth views. The Bluetooth device details include a GATT inspector for connecting to a selected peripheral and reading or writing characteristics it exposes. The Bluetooth list includes the iBeacon transmitter on supported hardware. The connected Wi-Fi access point exposes the local-network survey. Android permissions, radio hardware, network configuration, and the peripheral determine which measurements and operations are available.
@@ -33,4 +50,4 @@ The debug APK is under `app/build/outputs/apk/debug/`. The release package is `o
 
 ## Attribution
 
-Signal Ledger 0.1.0 is a modified version of Spectre by Thomas Giudici and contributors, based on upstream commit `919e402fa09633d1c27a4f6e6c4c3472d292c49b`. Signal Ledger adds the traffic journal, signal history, evidence filters and two-device beacon check. Both projects use GPL-3.0-only. The upstream source namespace is retained. [Upstream revision](https://github.com/thomasbuilds/Spectre/tree/919e402fa09633d1c27a4f6e6c4c3472d292c49b) · [License](LICENSE)
+Signal Ledger is a modified version of Spectre by Thomas Giudici and contributors, based on upstream commit `919e402fa09633d1c27a4f6e6c4c3472d292c49b`. Signal Ledger adds the traffic journal, signal history, evidence filters and two-device beacon check. Both projects use GPL-3.0-only. The upstream source namespace is retained. [Upstream revision](https://github.com/thomasbuilds/Spectre/tree/919e402fa09633d1c27a4f6e6c4c3472d292c49b) · [License](LICENSE)

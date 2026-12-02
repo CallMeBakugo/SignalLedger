@@ -20,12 +20,14 @@ data class AdvertFields(
 
 enum class TrafficKind(val label: String) {
   FIRST("First seen"), QUIET("Went quiet"), RETURN("Heard again"),
-  PROFILE("Advertisement changed"), SIGNAL("Signal shifted"), BURST("Repeated advertisement")
+  PROFILE("Advertisement changed"), SIGNAL("Signal shifted"), BURST("Repeated advertisement"),
+  GLASSES("Possible smart glasses")
 }
 
 data class TrafficEvent(
   val id: Long, val time: Long, val kind: TrafficKind, val address: String,
-  val label: String, val evidence: String
+  val label: String, val evidence: String, val reports: Int = 1, val lastSeen: Long = time,
+  val corroborated: Boolean = false
 )
 
 data class Reading(val time: Long, val dbm: Int)
@@ -39,6 +41,8 @@ data class TrafficSnapshot(
 /** All times are elapsed-realtime milliseconds from the radio, independent of wall-clock changes. */
 class TrafficJournal {
   private class Track(var fields: AdvertFields, var last: Long) {
+    var glassesId: Long? = null
+    var announced = false
     var quiet = false
     var candidate: AdvertFields? = null
     var referenceDbm: Int? = null
@@ -52,7 +56,7 @@ class TrafficJournal {
 
   private val tracks = LinkedHashMap<String, Track>(32, 0.75f, true)
   private val repeats = LinkedHashMap<String, Repeats>(32, 0.75f, true)
-  private val events = ArrayDeque<TrafficEvent>()
+  private val events = LinkedHashMap<Long, TrafficEvent>()
   private var nextId = 0L
   private var newest = -1L
   private var lastTestBeacon = -1L
@@ -73,9 +77,10 @@ class TrafficJournal {
   }
 
   @Synchronized fun observe(
-    time: Long, address: String, fields: AdvertFields, payloadKey: String?, dbm: Int, testBeacon: Boolean = false
-  ) {
-    if (time < acceptAfter || time < newest - 10_000) return
+    time: Long, address: String, fields: AdvertFields, payloadKey: String?, dbm: Int, testBeacon: Boolean = false,
+    glasses: GlassesMatch? = null
+  ): TrafficEvent? {
+    if (time < acceptAfter || time < newest - 10_000) return null
     if (newest >= 0 && time - newest >= QUIET_MS) interrupt(time)
     newest = maxOf(time, newest)
     if (testBeacon) lastTestBeacon = maxOf(time, lastTestBeacon)
@@ -86,10 +91,12 @@ class TrafficJournal {
       if (tracks.size > 256) tracks.remove(tracks.keys.first())
       record(time, TrafficKind.FIRST, address, fields, "First observation of this address in the current baseline.")
     } else {
-      if (time < track.last) return
+      if (time < track.last) return null
       if (track.quiet || time - track.last >= QUIET_MS) {
         record(time, TrafficKind.RETURN, address, fields, "Heard again after ${(time - track.last) / 1000} seconds.")
         track.quiet = false
+        track.glassesId = null
+        track.announced = false
       }
       // Alternating advertisement and scan-response formats are common. Confirm a change twice.
       if (fields == track.fields) {
@@ -109,6 +116,24 @@ class TrafficJournal {
       checkSignal(track, time, address, fields)
     }
     if (payloadKey != null) countRepeats(time, address, fields, payloadKey)
+    if (glasses == null) return null
+    val previous = events[track.glassesId]
+    val sighting = if (previous == null) {
+      record(time, TrafficKind.GLASSES, address, fields, glasses.evidence).copy(corroborated = glasses.alertEligible)
+    } else {
+      val keepEvidence = previous.corroborated && !glasses.alertEligible
+      previous.copy(
+        label = fields.name.ifBlank { previous.label },
+        evidence = if (keepEvidence) previous.evidence else glasses.evidence,
+        reports = previous.reports + 1, lastSeen = time,
+        corroborated = previous.corroborated || glasses.alertEligible
+      )
+    }
+    events[sighting.id] = sighting
+    track.glassesId = sighting.id
+    if (track.announced || !glasses.alertEligible) return null
+    track.announced = true
+    return sighting
   }
 
   private fun checkSignal(track: Track, time: Long, address: String, fields: AdvertFields) {
@@ -143,9 +168,11 @@ class TrafficJournal {
   }
 
 
-  private fun record(time: Long, kind: TrafficKind, address: String, fields: AdvertFields, evidence: String) {
-    events.addFirst(TrafficEvent(++nextId, time, kind, address, fields.name.ifEmpty { address }, evidence))
-    if (events.size > 240) events.removeLast()
+  private fun record(time: Long, kind: TrafficKind, address: String, fields: AdvertFields, evidence: String): TrafficEvent {
+    val event = TrafficEvent(++nextId, time, kind, address, fields.name.ifEmpty { address }, evidence)
+    events[event.id] = event
+    if (events.size > 240) events.remove(events.keys.first())
+    return event
   }
 
   @Synchronized fun snapshot(): TrafficSnapshot {
@@ -157,7 +184,7 @@ class TrafficJournal {
         track.quiet = true
       }
     }
-    return TrafficSnapshot(events.sortedWith(compareByDescending<TrafficEvent> { it.time }.thenByDescending { it.id }),
+    return TrafficSnapshot(events.values.sortedWith(compareByDescending<TrafficEvent> { it.time }.thenByDescending { it.id }),
       tracks.mapValues { it.value.readings.toList() }, lastTestBeacon)
   }
 

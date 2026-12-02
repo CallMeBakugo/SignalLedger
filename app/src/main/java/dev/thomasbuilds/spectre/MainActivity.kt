@@ -41,6 +41,13 @@ import dev.thomasbuilds.spectre.viewmodel.SpectreViewModel
 enum class Screen { DASHBOARD, SETTINGS, RECON, HELP, TRAFFIC }
 
 class MainActivity : ComponentActivity() {
+  private var openGlasses by mutableStateOf(false)
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    openGlasses = intent.action == RFMonitorService.ACTION_SHOW_GLASSES
+  }
+
   private val viewModel: SpectreViewModel by viewModels()
   private lateinit var settingsRepository: SettingsRepository
 
@@ -73,6 +80,7 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    openGlasses = savedInstanceState == null && intent.action == RFMonitorService.ACTION_SHOW_GLASSES
     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     ContextCompat.registerReceiver(
       this,
@@ -93,6 +101,15 @@ class MainActivity : ComponentActivity() {
       SpectreTheme(mode = settings.themeMode) {
         var permissionsRequested by remember { mutableStateOf(hasEssentialPermissions()) }
         var screen by rememberSaveable { mutableStateOf(Screen.DASHBOARD) }
+
+        var glassesRequest by rememberSaveable { mutableStateOf(0) }
+        LaunchedEffect(openGlasses) {
+          if (openGlasses) {
+            glassesRequest += 1
+            screen = Screen.TRAFFIC
+            openGlasses = false
+          }
+        }
 
         val launcher =
           rememberLauncherForActivityResult(
@@ -132,7 +149,7 @@ class MainActivity : ComponentActivity() {
           }
 
           screen == Screen.TRAFFIC -> {
-            TrafficScreen(viewModel, onBack = { screen = Screen.DASHBOARD })
+            TrafficScreen(viewModel, glassesRequest, onBack = { screen = Screen.DASHBOARD })
           }
 
           screen == Screen.RECON -> {
@@ -152,7 +169,7 @@ class MainActivity : ComponentActivity() {
               viewModel = viewModel,
               settingsRepository = settingsRepository,
               onOpenSettings = { screen = Screen.SETTINGS },
-              onOpenTraffic = { screen = Screen.TRAFFIC },
+              onOpenTraffic = { glassesRequest = 0; screen = Screen.TRAFFIC },
               onOpenRecon = { screen = Screen.RECON }
             )
           }
