@@ -38,7 +38,7 @@ import dev.thomasbuilds.spectre.ui.SettingsScreen
 import dev.thomasbuilds.spectre.ui.theme.SpectreTheme
 import dev.thomasbuilds.spectre.viewmodel.SpectreViewModel
 
-enum class Screen { DASHBOARD, SETTINGS, RECON, HELP, TRAFFIC, WATCH }
+enum class Screen { DASHBOARD, SETTINGS, RECON, HELP, TRAFFIC, WATCH, DRIVE }
 
 class MainActivity : ComponentActivity() {
   private var openWatch by mutableStateOf(false)
@@ -161,6 +161,8 @@ class MainActivity : ComponentActivity() {
             dev.thomasbuilds.spectre.ui.WatchScreen(viewModel) { screen = Screen.DASHBOARD }
           }
 
+          screen == Screen.DRIVE -> dev.thomasbuilds.spectre.ui.DriveScreen(viewModel) { screen = Screen.DASHBOARD }
+
           screen == Screen.RECON -> {
             ReconScreen(
               onBack = { screen = Screen.DASHBOARD }
@@ -179,6 +181,7 @@ class MainActivity : ComponentActivity() {
               settingsRepository = settingsRepository,
               onOpenSettings = { screen = Screen.SETTINGS },
               onOpenTraffic = { glassesRequest = 0; screen = Screen.TRAFFIC },
+              onOpenDrive = { screen = Screen.DRIVE },
               onOpenWatch = { screen = Screen.WATCH },
               onOpenRecon = { screen = Screen.RECON }
             )

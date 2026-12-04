@@ -1,5 +1,6 @@
 package dev.thomasbuilds.spectre.service
 
+import androidx.core.content.edit
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -63,6 +64,17 @@ class RFMonitorService : Service() {
   private lateinit var bluetoothScanner: BluetoothScanner
   private lateinit var gnssScanner: GnssScanner
 
+  private val drives by lazy { dev.thomasbuilds.spectre.drive.DriveStore.get(this) }
+  internal fun toggleDrive(start: Boolean) {
+    if (start) {
+      check(startedForeground && wifiScanner.status() == dev.thomasbuilds.spectre.model.ScannerStatus.OK &&
+        notifications.areNotificationsEnabled()) { "Enable Wi-Fi, precise location and notifications, then try again." }
+      drives.start()
+    } else drives.stop()
+    updateSurveyMode()
+    refreshNotification()
+  }
+  internal fun currentFix() = gnssScanner.currentFix()
   internal lateinit var watch: BackgroundWatch
     private set
   private val watchPrefs by lazy { getSharedPreferences("watch_mode", MODE_PRIVATE) }
@@ -77,7 +89,7 @@ class RFMonitorService : Service() {
   internal fun setWatch(glasses: Boolean, patterns: Boolean): Boolean {
     if ((glasses || patterns) && !canWatch()) return false
     watch.configure(glasses, patterns)
-    watchPrefs.edit().putBoolean("glasses", glasses).putBoolean("patterns", patterns).apply()
+    watchPrefs.edit { putBoolean("glasses", glasses).putBoolean("patterns", patterns) }
     if (!watch.state.value.active) notifications.cancel(WATCH_ALERT_ID)
     if (glasses) notifications.cancel(GLASSES_NOTIFICATION)
     updateSurveyMode()
@@ -180,7 +192,15 @@ class RFMonitorService : Service() {
     val oui = OuiLookup(this)
     val companyIds = CompanyIdLookup(this)
     cellularScanner = CellularScanner(this)
-    wifiScanner = WifiScanner(this, oui)
+    wifiScanner = WifiScanner(this, oui) { results ->
+      if (drives.active != null) {
+        drives.observe(results, gnssScanner.currentFix())
+        if (drives.active == null) android.os.Handler(mainLooper).post {
+          updateSurveyMode()
+          refreshNotification()
+        }
+      }
+    }
     watch = BackgroundWatch(this, ::notifyWatch)
     bluetoothScanner = BluetoothScanner(this, oui, companyIds, ::notifyGlasses, watch::observe)
     gnssScanner = GnssScanner(this)
@@ -282,8 +302,10 @@ class RFMonitorService : Service() {
     flags: Int,
     startId: Int
   ): Int {
+    if (intent?.action == ACTION_STOP_DRIVE) toggleDrive(false)
     if (intent?.action == ACTION_SHUTDOWN) {
-      watchPrefs.edit().clear().apply()
+      drives.stop()
+      watchPrefs.edit { clear() }
       watch.configure(false, false)
       notifications.cancel(WATCH_ALERT_ID)
       sendBroadcast(Intent(ACTION_APP_SHUTDOWN).setPackage(packageName))
@@ -317,6 +339,7 @@ class RFMonitorService : Service() {
   override fun onUnbind(intent: Intent?): Boolean = true
 
   override fun onDestroy() {
+    drives.stop()
     combineJob?.cancel()
     notificationJob?.cancel()
     locationModeReceiver?.let { receiver ->
@@ -416,13 +439,14 @@ class RFMonitorService : Service() {
     if (!force && combineJob == null) return
     val backgroundOnly = watch.state.value.active && !isAppForeground
     bluetoothScanner.setWatchScan(backgroundOnly)
-    if (backgroundOnly && surveyScope != null) {
+    val pauseSurvey = backgroundOnly && drives.active == null
+    if (pauseSurvey && surveyScope != null) {
       surveyScope?.cancel()
       surveyScope = null
       gnssScanner.stop()
       wifiScanner.stop()
       cellularScanner.stop()
-    } else if (!backgroundOnly && surveyScope == null) {
+    } else if (!pauseSurvey && surveyScope == null) {
       val sensors = CoroutineScope(SupervisorJob() + Dispatchers.Default)
       surveyScope = sensors
       cellularScanner.start(sensors)
@@ -482,6 +506,12 @@ class RFMonitorService : Service() {
         Intent(this, RFMonitorService::class.java).setAction(ACTION_SHUTDOWN),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
       )
+    if (drives.active != null) {
+      val stop = PendingIntent.getService(this, 6, Intent(this, RFMonitorService::class.java).setAction(ACTION_STOP_DRIVE), PendingIntent.FLAG_IMMUTABLE)
+      return NotificationCompat.Builder(this, CHANNEL_ID_VISIBLE).setSmallIcon(R.drawable.ic_notification)
+        .setContentTitle("Recording wardrive").setContentText(if (watch.state.value.active) "Background watch is also on" else "Wi-Fi observations stay on this phone")
+        .setContentIntent(pi).setOngoing(true).setSilent(true).addAction(0,"Stop trip",stop).build()
+    }
     if (watch.state.value.active) {
       val summary = bluetoothScanner.scanProblem.value ?: listOfNotNull("Smart glasses".takeIf { watch.state.value.glasses },
         "device patterns".takeIf { watch.state.value.patterns }).joinToString(" and ")
@@ -540,6 +570,7 @@ class RFMonitorService : Service() {
   companion object {
     private const val TAG = "RFMonitor"
 
+    private const val ACTION_STOP_DRIVE = "org.callmebakugo.signalledger.STOP_DRIVE"
     const val ACTION_SHOW_WATCH = "org.callmebakugo.signalledger.SHOW_WATCH"
     private const val WATCH_CHANNEL = "background_watch_alerts"
     private const val WATCH_ALERT_ID = 4

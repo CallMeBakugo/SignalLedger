@@ -9,10 +9,11 @@ android {
 
   defaultConfig {
     applicationId = "org.callmebakugo.signalledger"
+    testInstrumentationRunner = "dev.thomasbuilds.spectre.drive.DriveIntegrationTest"
     minSdk = 31
     targetSdk = 37
-    versionCode = 4
-    versionName = "0.4.0"
+    versionCode = 5
+    versionName = "0.5.0"
     proguardFiles(
       getDefaultProguardFile("proguard-android-optimize.txt"),
       "proguard-rules.pro"
@@ -70,7 +71,7 @@ kotlin {
 }
 
 dependencies {
-  testImplementation("junit:junit:4.13.2")
+  testImplementation(libs.junit)
   implementation(platform(libs.androidx.compose.bom))
   implementation(libs.androidx.activity.compose)
   implementation(libs.androidx.compose.foundation)

@@ -1,6 +1,5 @@
 package dev.thomasbuilds.spectre.recon
 
-import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.Immutable
@@ -23,10 +22,9 @@ data class SsdpDevice(
 )
 
 class SsdpDiscovery(
-  private val context: Context,
   private val io: CoroutineDispatcher = Dispatchers.IO
 ) {
-  fun scan(timeoutMs: Int = 4_000): Flow<SsdpDevice> =
+  fun scan(network: android.net.Network, timeoutMs: Int = 4_000): Flow<SsdpDevice> =
     channelFlow {
       withContext(io) {
         val socket =
@@ -34,9 +32,8 @@ class SsdpDiscovery(
             soTimeout = 250
             reuseAddress = true
           }
-        LocalNetwork.pick(context)?.let { runCatching { it.bindSocket(socket) } }
-
         try {
+          network.bindSocket(socket)
           listOf("upnp:rootdevice", "ssdp:all").forEach { st ->
             val msg = SsdpParser.mSearch(st)
             runCatching {

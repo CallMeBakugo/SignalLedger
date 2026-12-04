@@ -38,7 +38,8 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class WifiScanner(
   private val context: Context,
-  private val oui: OuiLookup
+  private val oui: OuiLookup,
+  private val onScan: (List<ScanResult>) -> Unit = {}
 ) {
   private val wifi: WifiManager? =
     context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
@@ -278,6 +279,7 @@ class WifiScanner(
     val results: List<ScanResult> =
       runCatching { w.scanResults ?: emptyList() }
         .getOrDefault(emptyList())
+    if (!stopped) onScan(results)
     val connectedBssid = currentConnectedBssid(w)
     val now = SystemClock.elapsedRealtime()
     val generation = scanGeneration.incrementAndGet()
@@ -399,7 +401,7 @@ class WifiScanner(
   @Suppress("DEPRECATION")
   private fun ScanResult.ssidString(): String =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-      wifiSsid?.toString().orEmpty()
+      wifiSsid?.toString()?.removeSurrounding("\"").orEmpty()
     } else {
       SSID.orEmpty()
     }

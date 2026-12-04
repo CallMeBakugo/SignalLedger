@@ -80,7 +80,7 @@ fun PermissionsScreen(onContinue: () -> Unit) {
       Row(
         title = "Precise location",
         desc =
-          "Required by Android to enumerate Wi-Fi access points, GNSS satellites, Bluetooth devices, and cellular cell IDs. Device patterns use temporary phone locations to check for shared travel. Location data stays on your device."
+          "Required by Android to enumerate Wi-Fi access points, GNSS satellites, Bluetooth devices, and cellular cell IDs. Device patterns use temporary phone locations to check for shared travel. Wardriving saves locations on this phone for trips you choose to export or upload."
       )
       Row(
         title = "Bluetooth scan",
@@ -93,7 +93,7 @@ fun PermissionsScreen(onContinue: () -> Unit) {
       Row(
         title = "Network access",
         desc =
-          "Discover local devices and run the diagnostics you select. The optional speed test exchanges test data with Cloudflare."
+          "Discover local devices and run the diagnostics you select. The speed test contacts Cloudflare. Manual trip uploads send geolocated Wi-Fi observations to the destination you select."
       )
       Spacer(Modifier.height(36.dp))
       Button(

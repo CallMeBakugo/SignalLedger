@@ -1,7 +1,8 @@
 package dev.thomasbuilds.spectre.ui
 
+import androidx.core.content.edit
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import android.provider.Settings
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -57,12 +58,12 @@ internal fun WatchScreen(vm: SpectreViewModel, back: () -> Unit) {
             error = !vm.setWatch(false, false)
           } else {
             error = !vm.setWatch(glasses, patterns)
-            if (!error) choices.edit().putBoolean("glasses", glasses).putBoolean("patterns", patterns).apply()
+            if (!error) choices.edit { putBoolean("glasses", glasses).putBoolean("patterns", patterns) }
           }
         }, enabled = watch.active || glasses || patterns) { Text(if (watch.active) "Stop watch" else "Start watch") }
         if (error) {
           Text("Enable Bluetooth and Location, allow precise location and nearby devices, and enable notifications including Background watch alerts.")
-          TextButton(onClick = { ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName))) }) { Text("App settings") }
+          TextButton(onClick = { ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, ("package:" + ctx.packageName).toUri())) }) { Text("App settings") }
         }
       }
       item {

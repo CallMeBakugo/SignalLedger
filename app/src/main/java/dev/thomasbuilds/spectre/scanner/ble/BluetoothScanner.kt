@@ -173,7 +173,7 @@ class BluetoothScanner(
     val record = result.scanRecord
     if (record != null) {
       val manufacturer = record.manufacturerSpecificData
-      val ids = (0 until manufacturer.size()).map { manufacturer.keyAt(it) }
+      val ids = (0 until manufacturer.size).map { manufacturer.keyAt(it) }
       val uuids = (record.serviceUuids.orEmpty() + record.serviceData.orEmpty().keys).map { it.uuid }
       val glasses = GlassesDetector.match(record.deviceName.orEmpty(), ids, uuids)
       onObservation(mac, result.timestampNanos / 1_000_000, glasses)

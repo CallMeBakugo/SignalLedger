@@ -17,6 +17,8 @@ import androidx.lifecycle.viewModelScope
 import dev.thomasbuilds.spectre.model.ScanState
 import dev.thomasbuilds.spectre.model.ScannerStatus
 import dev.thomasbuilds.spectre.service.RFMonitorService
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -114,6 +116,19 @@ class SpectreViewModel(
     return ok
   }
   fun muteWatch(key: String?) { boundService.value?.watch?.mute(key) }
+  internal val driveStore = dev.thomasbuilds.spectre.drive.DriveStore.get(application)
+  internal val driveFeedback = MutableStateFlow("")
+  internal fun driveTask(action: suspend () -> String) {
+    viewModelScope.launch(Dispatchers.IO) {
+      driveFeedback.value = try { action() } catch (e: Exception) { e.localizedMessage ?: "Operation failed." }
+    }
+  }
+
+  internal fun toggleDrive(start: Boolean) {
+    val srv = boundService.value ?: error("Waiting for the radio service. Check that Location is enabled.")
+    srv.toggleDrive(start)
+  }
+  internal fun currentFix() = boundService.value?.currentFix()
   fun clearWatch() { boundService.value?.clearWatchHistory() }
 
   val glassesAlerts = boundService.flatMapLatest { it?.glassesAlertsEnabled ?: flowOf(false) }

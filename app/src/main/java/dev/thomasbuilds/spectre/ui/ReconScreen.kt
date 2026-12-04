@@ -99,7 +99,7 @@ private fun NetworkScreen(connection: LanConnection?, onBack: () -> Unit) {
   var finished by rememberSaveable { mutableStateOf("") }
   val scanner = remember { LanScanner(context) }
   val mdnsScanner = remember { MdnsBrowser(context) }
-  val ssdpScanner = remember { SsdpDiscovery(context) }
+  val ssdpScanner = remember { SsdpDiscovery() }
   val scope = rememberCoroutineScope()
 
   val subnet = connection?.subnet
@@ -143,7 +143,7 @@ private fun NetworkScreen(connection: LanConnection?, onBack: () -> Unit) {
               }
             val ssdpJob =
               launch {
-                ssdpScanner.scan().collect { device ->
+                ssdpScanner.scan(connection.network).collect { device ->
                   hostsFlow.update { list ->
                     (list.filterNot { it.ip == device.ip } + ReconMerge.mergeSsdp(list, device))
                       .sortedBy { ReconMerge.ipToLong(it.ip) }

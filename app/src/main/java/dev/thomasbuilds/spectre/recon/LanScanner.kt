@@ -422,6 +422,11 @@ class LanScanner(
 
   companion object {
     private val bindLock = Mutex()
+
+    // Snapshot the user's normal route outside the process-bound local survey.
+    internal suspend fun uploadNetwork(context: Context): Network = bindLock.withLock {
+      context.getSystemService(ConnectivityManager::class.java).activeNetwork ?: error("No internet connection.")
+    }
     private const val TAG = "LanScanner"
 
     private val VPN_INTERFACE_PREFIXES =

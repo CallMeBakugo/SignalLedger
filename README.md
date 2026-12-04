@@ -48,6 +48,14 @@ The ongoing notification opens the watch. Alert entries show the evidence and a 
 
 These are observations of advertising addresses. A shared commute can qualify. Address rotation, a silent device, denied permissions, or Android background limits can hide encounters. Android 12 screen-off matching covers service UUIDs and selected manufacturer records. Android 13 and newer also match common advertisement field types. This mode cannot establish someone's intent, detect recording, or guarantee detection of a particular tracker model. Nearby Glasses and AirGuard inspired the workflows. [Nearby Glasses](https://github.com/yjeanrenaud/yj_nearbyglasses) · [AirGuard](https://github.com/seemoo-lab/AirGuard)
 
+## Wardriving
+
+Open **Wardriving** on the dashboard. To exclude home, tap **Set home exclusion**, enter the centre or use a current fix, and save a radius (50–10,000 metres). Changes apply to future trips. Start a trip to record Wi-Fi observations in private storage. You can lock the phone and stop the trip from its notification. Each completed batch survives process loss. Open the app to start a new trip after an interruption.
+
+The recorder pairs each observed BSSID with a location fix no more than five seconds from the scan. It rejects stale observations, fixes with more than 50 metres of reported uncertainty and duplicate observations from Android's cache. The exclusion check accounts for fix accuracy and a margin for movement. Android's scan throttling and indoor GPS reception can leave gaps.
+
+Use a completed trip’s controls to export its WiGLE 1.6 CSV using the Android file picker, or select WiGLE or Wardrift to upload it. Each upload shares the recorded network names, addresses, radio measurements, times and phone coordinates. Enter the destination's API credentials and confirm the selected trip. Credentials last for that request. The two destinations have independent receipts. If an outcome is unknown, check your account before retrying. Deleting a trip removes the local copy. Bluetooth watch history and LAN scans are separate. [WiGLE format](https://api.wigle.net/csvFormat.html) · [WiGLE API](https://api.wigle.net/swagger) · [Wardrift integration](https://github.com/justcallmekoko/ESP32Marauder/pull/1634)
+
 ## Network tools
 
 Open **Network tools** on the dashboard. **Survey** runs the existing local TCP, mDNS and UPnP discovery once. **Changes** compares the last two completed address surveys, showing addresses newly seen or missing, hostname changes, and ports that gained or lost reachability. A missed response can also mean a sleeping device or a timeout. The scan covers its fixed common TCP ports on IPv4 prefixes /22 through /30. The live mDNS browser remains available outside those prefixes.

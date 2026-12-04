@@ -37,6 +37,8 @@ class GnssScanner(
 
   @Volatile private var lastSatellites: List<GnssSignal> = emptyList()
 
+  fun currentFix(): Location? = lastLocation
+
   @Volatile private var lastLocation: Location? = null
 
   @Volatile private var lastStatusAtMs = 0L

@@ -152,7 +152,7 @@ fun SettingsScreen(
           InfoRow("Version", appVersion)
           InfoRow("Package", androidx.compose.ui.platform.LocalContext.current.packageName)
           Text(
-            "Signal Ledger builds on Spectre by Thomas Giudici. It adds a local Bluetooth change timeline to the radio survey and device tools.",
+            "Signal Ledger builds on Spectre by Thomas Giudici. It includes the Bluetooth timeline, background watch, local network comparisons and offline wardriving.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)

@@ -77,6 +77,7 @@ enum class SignalSource { CELLULAR, WIFI, BLUETOOTH, GNSS }
 fun DashboardScreen(
   viewModel: SpectreViewModel,
   settingsRepository: SettingsRepository,
+  onOpenDrive: () -> Unit,
   onOpenWatch: () -> Unit,
   onOpenTraffic: () -> Unit,
   onOpenSettings: () -> Unit,
@@ -240,6 +241,9 @@ fun DashboardScreen(
         TrafficEntry(viewModel, onOpenTraffic)
       }
 
+      item(key = "wardriving") {
+        androidx.compose.material3.OutlinedButton(onClick = onOpenDrive, modifier = Modifier.fillMaxWidth()) { Text("Wardriving") }
+      }
       item(key = "watch") {
         androidx.compose.material3.OutlinedButton(onClick = onOpenWatch, modifier = Modifier.fillMaxWidth()) {
           Text("Background watch")

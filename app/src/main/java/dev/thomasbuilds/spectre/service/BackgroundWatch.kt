@@ -1,5 +1,6 @@
 package dev.thomasbuilds.spectre.service
 
+import androidx.core.content.edit
 import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
@@ -26,7 +27,7 @@ internal class BackgroundWatch(private val context: Context, private val notify:
   private val lm = context.getSystemService(LocationManager::class.java)
   private val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
   private val salt = prefs.getString("salt", null) ?: UUID.randomUUID().toString().also {
-    prefs.edit().putString("salt", it).apply()
+    prefs.edit { putString("salt", it) }
   }
   private val detector = CompanionPatterns()
   private val keys = LinkedHashMap<String, String>(32, .75f, true)
@@ -78,7 +79,7 @@ internal class BackgroundWatch(private val context: Context, private val notify:
   private fun persistAlerts(list: List<WatchAlert>) {
     val rows = JSONArray()
     list.forEach { rows.put(JSONArray().put(it.key).put(it.time).put(it.kind.name).put(it.evidence)) }
-    prefs.edit().putString("alerts", rows.toString()).apply()
+    prefs.edit { putString("alerts", rows.toString()) }
   }
 
   @SuppressLint("MissingPermission")
@@ -105,7 +106,7 @@ internal class BackgroundWatch(private val context: Context, private val notify:
 
   @Synchronized fun mute(key: String?) {
     val muted = if (key == null) emptySet() else (state.value.muted + key).toList().takeLast(256).toSet()
-    prefs.edit().putStringSet("muted", muted).apply()
+    prefs.edit { putStringSet("muted", muted) }
     state.value = state.value.copy(muted = muted)
   }
 
