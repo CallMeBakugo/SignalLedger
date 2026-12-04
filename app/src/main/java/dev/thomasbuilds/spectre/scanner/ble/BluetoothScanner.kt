@@ -187,7 +187,7 @@ class BluetoothScanner(
       val bytes = record.bytes
       val key = if (bytes.isNotEmpty()) Base64.encodeToString(bytes, Base64.NO_WRAP) else null
       val testBeacon = LedgerBeacon.matches(manufacturer.get(0x004C))
-      journal.observe(result.timestampNanos / 1_000_000, mac, fields, key, rssi, testBeacon, glasses)
+      journal.observe(result.timestampNanos / 1_000_000, mac, fields, key, rssi, testBeacon, glasses, ids, services)
         ?.let(onGlassesSighting)
     }
     if (backgroundWatch) return

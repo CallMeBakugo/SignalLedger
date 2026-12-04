@@ -35,7 +35,8 @@ data class Reading(val time: Long, val dbm: Int)
 data class TrafficSnapshot(
   val events: List<TrafficEvent> = emptyList(),
   val traces: Map<String, List<Reading>> = emptyMap(),
-  val lastTestBeacon: Long = -1
+  val lastTestBeacon: Long = -1,
+  val summary: RadioSummary = RadioSummary()
 )
 
 /** All times are elapsed-realtime milliseconds from the radio, independent of wall-clock changes. */
@@ -54,6 +55,11 @@ class TrafficJournal {
     var lastReport = Long.MIN_VALUE
   }
 
+  private val vendorsSeen = linkedSetOf<Int>()
+  private val servicesSeen = linkedSetOf<String>()
+  private var limited = false
+  private var burstCount = 0
+  private var reportCount = 0L
   private val tracks = LinkedHashMap<String, Track>(32, 0.75f, true)
   private val repeats = LinkedHashMap<String, Repeats>(32, 0.75f, true)
   private val events = LinkedHashMap<Long, TrafficEvent>()
@@ -74,11 +80,16 @@ class TrafficJournal {
   @Synchronized fun clear(time: Long) {
     interrupt(time)
     events.clear()
+    vendorsSeen.clear()
+    servicesSeen.clear()
+    limited = false
+    burstCount = 0
+    reportCount = 0
   }
 
   @Synchronized fun observe(
     time: Long, address: String, fields: AdvertFields, payloadKey: String?, dbm: Int, testBeacon: Boolean = false,
-    glasses: GlassesMatch? = null
+    glasses: GlassesMatch? = null, companyIds: Collection<Int> = emptyList(), serviceIds: Collection<String> = emptyList()
   ): TrafficEvent? {
     if (time < acceptAfter || time < newest - 10_000) return null
     if (newest >= 0 && time - newest >= QUIET_MS) interrupt(time)
@@ -109,6 +120,9 @@ class TrafficJournal {
         track.candidate = fields
       }
     }
+    reportCount++
+    for (id in companyIds) if (vendorsSeen.size < 512 || id in vendorsSeen) vendorsSeen.add(id) else limited = true
+    for (id in serviceIds) if (servicesSeen.size < 512 || id in servicesSeen) servicesSeen.add(id) else limited = true
     track.last = time
     if (track.readings.lastOrNull()?.time?.div(1000) != time / 1000) {
       track.readings.addLast(Reading(time, dbm))
@@ -161,6 +175,7 @@ class TrafficJournal {
     if (group.lastByAddress.size > 32) group.lastByAddress.remove(group.lastByAddress.keys.first())
     if (group.lastByAddress.size < 5 || (group.lastReport != Long.MIN_VALUE && time - group.lastReport < 60_000)) return
     group.lastReport = time
+    burstCount++
     record(time, TrafficKind.BURST, address, fields,
       "Identical advertisement bytes from ${group.lastByAddress.size} addresses within 10 s. " +
         "Matching examples: ${group.lastByAddress.keys.take(3).joinToString()}. " +
@@ -185,7 +200,8 @@ class TrafficJournal {
       }
     }
     return TrafficSnapshot(events.values.sortedWith(compareByDescending<TrafficEvent> { it.time }.thenByDescending { it.id }),
-      tracks.mapValues { it.value.readings.toList() }, lastTestBeacon)
+      tracks.mapValues { it.value.readings.toList() }, lastTestBeacon,
+      RadioSummary(vendorsSeen.toSet(), servicesSeen.toSet(), burstCount, reportCount, limited))
   }
 
   companion object {

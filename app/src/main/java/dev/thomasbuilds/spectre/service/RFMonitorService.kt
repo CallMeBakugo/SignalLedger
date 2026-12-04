@@ -71,6 +71,7 @@ class RFMonitorService : Service() {
         notifications.areNotificationsEnabled()) { "Enable Wi-Fi, precise location and notifications, then try again." }
       drives.start()
     } else drives.stop()
+    watch.setTrip(drives.active)
     updateSurveyMode()
     refreshNotification()
   }
@@ -195,7 +196,9 @@ class RFMonitorService : Service() {
     wifiScanner = WifiScanner(this, oui) { results ->
       if (drives.active != null) {
         drives.observe(results, gnssScanner.currentFix())
+        if (drives.active != null) refreshNotification()
         if (drives.active == null) android.os.Handler(mainLooper).post {
+          watch.setTrip(drives.active)
           updateSurveyMode()
           refreshNotification()
         }
@@ -509,7 +512,15 @@ class RFMonitorService : Service() {
     if (drives.active != null) {
       val stop = PendingIntent.getService(this, 6, Intent(this, RFMonitorService::class.java).setAction(ACTION_STOP_DRIVE), PendingIntent.FLAG_IMMUTABLE)
       return NotificationCompat.Builder(this, CHANNEL_ID_VISIBLE).setSmallIcon(R.drawable.ic_notification)
-        .setContentTitle("Recording wardrive").setContentText(if (watch.state.value.active) "Background watch is also on" else "Wi-Fi observations stay on this phone")
+        .setContentTitle("Recording wardrive").apply {
+          val saved = drives.health.value.saved
+          if (saved > 0) {
+            setWhen(System.currentTimeMillis() - (SystemClock.elapsedRealtime()-saved))
+            setUsesChronometer(true)
+            setShowWhen(true)
+            setSubText("Since last save")
+          } else setSubText("Waiting for first save")
+        }.setContentText(if (watch.state.value.active) "Background watch is also on" else "Wi-Fi observations stay on this phone")
         .setContentIntent(pi).setOngoing(true).setSilent(true).addAction(0,"Stop trip",stop).build()
     }
     if (watch.state.value.active) {

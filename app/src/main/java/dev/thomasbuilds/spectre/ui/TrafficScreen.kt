@@ -90,9 +90,16 @@ internal fun TrafficScreen(viewModel: SpectreViewModel, glassesRequest: Int, onB
     ScannerStatus.LOCATION_OFF -> "Location is off. Enable it to resume the radio survey."
     else -> null
   }
+  var sessions by rememberSaveable { mutableStateOf(false) }
+  if (sessions) {
+    androidx.activity.compose.BackHandler { sessions = false }
+    RadioSessionsScreen(traffic.summary) { sessions = false }
+    return
+  }
   Surface(Modifier.fillMaxSize()) {
     Column(Modifier.safeDrawingPadding()) {
       BackTopBar("Bluetooth timeline", onBack) {
+        TextButton(onClick = { sessions = true }) { Text("Sessions") }
         TextButton(onClick = { confirmClear = true }, enabled = traffic.events.isNotEmpty()) { Text("Clear") }
       }
       Column(Modifier.padding(horizontal = 16.dp)) {

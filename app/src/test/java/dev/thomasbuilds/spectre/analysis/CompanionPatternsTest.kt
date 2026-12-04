@@ -20,6 +20,7 @@ class CompanionPatternsTest {
     val d = CompanionPatterns()
     val findings = (0..60).flatMap { d.observe(a, base + it * MINUTE, fix(it, it / 8)) }
     assertEquals(listOf(WatchKind.TRAVEL), findings.map { it.kind })
+    assertEquals(listOf(0, 8, 16).map { base + it * MINUTE }, findings.single().checkpoints.map { it.second })
   }
 
   @Test fun lowAccuracyStaleFixesAndNearbySitesCannotProveTravel() {
@@ -41,6 +42,7 @@ class CompanionPatternsTest {
     val d = CompanionPatterns()
     val alerts = listOf(0, 1, 35, 36, 75, 76).flatMap { d.observe(a, base + it * MINUTE, null) }
     assertEquals(listOf(WatchKind.RETURN), alerts.map { it.kind })
+    assertEquals(listOf(0, 35, 75).map { base + it * MINUTE }, alerts.single().checkpoints.map { it.second })
   }
 
   @Test fun missedSamplesDoNotJoinSeparateVisitsOrAddresses() {

@@ -73,17 +73,35 @@ internal fun WatchScreen(vm: SpectreViewModel, back: () -> Unit) {
       }
       if (watch.alerts.isEmpty()) item { Text("No saved alerts.") }
       items(watch.alerts) { alert ->
-        val muted = alert.key in watch.muted
+        val muted = alert.key in watch.muted || alert.key in watch.sessionMuted || alert.key in watch.tripMuted
         Card(Modifier.fillMaxWidth()) {
           Column(Modifier.padding(14.dp)) {
             Text(alert.kind.title, style = MaterialTheme.typography.titleMedium)
             Text("Device ${alert.key.take(6)} · ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(alert.time))}")
             Text(alert.evidence)
-            TextButton(enabled = !muted, onClick = { vm.muteWatch(alert.key) }) { Text(if (muted) "Muted address" else "Mute this address") }
+            if (muted) TextButton(onClick = { vm.unmuteWatch(alert.key) }) { Text("Unmute address") }
+            else {
+              if (watch.active) watch.tripId?.let { trip ->
+                TextButton(onClick = { vm.muteForTrip(alert.key,trip) }) { Text("Mute until trip stops") }
+              }
+              if (watch.active) TextButton(onClick = { vm.muteForWatch(alert.key) }) { Text("Mute until watch stops") }
+              TextButton(onClick = { vm.muteWatch(alert.key) }) { Text("Mute this address") }
+            }
           }
         }
       }
-      if (watch.muted.isNotEmpty()) item { TextButton(onClick = { vm.muteWatch(null) }) { Text("Unmute all addresses") } }
+      val mutedKeys = (watch.muted + watch.sessionMuted + watch.tripMuted).sorted()
+      if (mutedKeys.isNotEmpty()) item { Text("Muted addresses", style = MaterialTheme.typography.titleMedium) }
+      items(mutedKeys) { key ->
+        TextButton(onClick = { vm.unmuteWatch(key) }) {
+          Text("Unmute ${key.take(6)} · " + when (key) {
+            in watch.sessionMuted -> "this watch"
+            in watch.tripMuted -> "this trip"
+            else -> "ongoing"
+          })
+        }
+      }
+      if (mutedKeys.isNotEmpty()) item { TextButton(onClick = { vm.muteWatch(null) }) { Text("Unmute all addresses") } }
       if (watch.alerts.isNotEmpty()) item { TextButton(onClick = { clear = true }) { Text("Clear watch history") } }
     }
   }

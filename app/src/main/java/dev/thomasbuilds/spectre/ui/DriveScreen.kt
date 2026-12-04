@@ -37,6 +37,7 @@ internal fun DriveScreen(vm: SpectreViewModel, back: () -> Unit) {
   var remove by remember { mutableStateOf<DriveTrip?>(null) }
   var upload by remember { mutableStateOf<Pair<DriveTrip,UploadSite>?>(null) }
   var exportId by rememberSaveable { mutableStateOf<Long?>(null) }
+  var reviewing by rememberSaveable { mutableStateOf<Long?>(null) }
   val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
     val id = exportId
     exportId = null
@@ -46,7 +47,16 @@ internal fun DriveScreen(vm: SpectreViewModel, back: () -> Unit) {
       "Trip $id exported."
     }
   }
-  Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+  val reviewId = reviewing
+  if (reviewId != null) {
+    androidx.activity.compose.BackHandler { reviewing = null }
+    val trip = trips.firstOrNull { it.id == reviewId }
+    if (trip != null) key(reviewId) {
+      TripReviewScreen(store, trip, feedback, { reviewing = null }, { reviewing = it },
+        { exportId = trip.id; picker.launch("Signal-Ledger-trip-${trip.id}.csv") },
+        { upload = trip to it })
+    }
+  } else Column(Modifier.fillMaxSize().safeDrawingPadding()) {
     BackTopBar("Wardriving",back)
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       item {
@@ -59,6 +69,7 @@ internal fun DriveScreen(vm: SpectreViewModel, back: () -> Unit) {
           vm.driveFeedback.value = try { vm.toggleDrive(active == null); "" } catch(e: Exception) { e.message.orEmpty() }
         }) { Text(if (active == null) "Start trip" else "Stop trip") }
         if (active != null || recorder.startsWith("Recording stopped")) Text(recorder)
+        if (active != null) RecordingHealth(store, vm::currentFix)
         if (feedback.isNotBlank()) Text(feedback)
       }
       item { Text("Saved trips",style = MaterialTheme.typography.titleLarge) }
@@ -68,15 +79,14 @@ internal fun DriveScreen(vm: SpectreViewModel, back: () -> Unit) {
           Column(Modifier.padding(12.dp)) {
             Text("Trip ${t.id} · ${DateFormat.getDateTimeInstance().format(Date(t.time))}",style = MaterialTheme.typography.titleMedium)
             Text("${t.rows} Wi-Fi observations")
+            t.source?.let { Text("Reviewed copy of trip $it") }
             if (active != t.id) {
               Row {
-                TextButton(onClick = { exportId = t.id; picker.launch("Signal-Ledger-trip-${t.id}.csv") },enabled = t.rows > 0) { Text("Export CSV") }
+                TextButton(onClick = { reviewing = t.id }, enabled = t.rows > 0) { Text("Review & share") }
                 TextButton(onClick = { remove = t },enabled = t.wigle != "Sending" && t.wardrift != "Sending") { Text("Delete") }
               }
               for (site in UploadSite.entries) {
-                TextButton(onClick = { upload = t to site },enabled = t.rows > 0 && t.status(site) !in setOf("Sending","Accepted")) {
-                  Text("${site.title} · ${t.status(site)}")
-                }
+                if (t.status(site) != "Ready") Text("${site.title} · ${t.status(site)}")
               }
             }
           }

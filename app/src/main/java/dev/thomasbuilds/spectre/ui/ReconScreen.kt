@@ -207,6 +207,8 @@ private fun NetworkScreen(connection: LanConnection?, onBack: () -> Unit) {
           else sessionHistory = sessionHistory.copy(familiar = sessionHistory.familiar.toMutableMap().apply {
             if (label.isBlank()) remove(host.labelKey) else put(host.labelKey, label)
           })
+        }, onPin = { name, time ->
+          if (profile != null) scope.launch { store.pin(profile, name, time) }
         }, onForget = {
           if (profile != null) scope.launch { store.forget(profile) } else sessionHistory = LanHistory()
         }, onInspect = { diagTarget = it; tab = NetworkTab.TOOLS })

@@ -19,7 +19,7 @@ internal enum class WatchKind(val title: String) {
   RETURN("Device returned repeatedly"), TRAVEL("Device seen travelling with you")
 }
 
-internal data class WatchFinding(val kind: WatchKind, val evidence: String)
+internal data class WatchFinding(val kind: WatchKind, val evidence: String, val checkpoints: List<Pair<String, Long>> = emptyList())
 
 /** One address per track. Never join rotating addresses by name, signal or manufacturer. */
 internal class CompanionPatterns {
@@ -69,7 +69,13 @@ internal class CompanionPatterns {
       fun report(kind: WatchKind, evidence: String) {
         if (t.reported[kind]?.let { time - it < DAY } == true) return
         t.reported[kind] = time
-        add(WatchFinding(kind, evidence))
+        val checkpoints = when (kind) {
+          WatchKind.NEAR -> listOf("First heard" to t.start, "Last sampled" to time)
+          WatchKind.TRAVEL -> t.places.mapIndexed { index, place -> "Location ${index + 1} fix" to place.time }
+          WatchKind.RETURN -> t.encounters.takeLast(3).map { "Encounter began" to it }
+          WatchKind.GLASSES -> emptyList()
+        }
+        add(WatchFinding(kind, evidence, checkpoints))
       }
       if (minutes >= 20 && t.samples >= 12 && t.places.size >= 3)
         report(WatchKind.TRAVEL, "Same address across three locations at least 200 m apart over ${minutes} min. People sharing a journey can produce this pattern.")

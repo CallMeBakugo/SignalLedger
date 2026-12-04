@@ -6,6 +6,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TrafficJournalTest {
+  @Test fun sessionSummariesSurviveScanGapsUntilExplicitlyCleared() {
+    val journal = TrafficJournal()
+    repeat(5) { i -> journal.observe(1000L+i,"fixture-$i",AdvertFields(),"shared",-60,
+      companyIds = listOf(76), serviceIds = listOf("0x180F")) }
+    journal.interrupt(5000)
+    journal.observe(5100,"other",AdvertFields(),null,-60, companyIds = listOf(76,123))
+    assertEquals(RadioSummary(setOf(76,123),setOf("0x180F"),1,6),journal.snapshot().summary)
+    journal.clear(5200)
+    assertEquals(RadioSummary(),journal.snapshot().summary)
+  }
+
   private val journal = TrafficJournal()
   private fun hear(t: Long, address: String = "A", label: String = "Tag", key: String = "data", dbm: Int = -60) {
     journal.observe(t, address, AdvertFields(label), key, dbm)

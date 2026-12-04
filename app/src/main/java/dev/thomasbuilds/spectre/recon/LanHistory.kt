@@ -12,11 +12,17 @@ internal data class LanSnapshot(val time: Long, val hosts: List<ObservedHost>)
 internal data class LanHistory(
   val latest: LanSnapshot? = null,
   val previous: LanSnapshot? = null,
-  val familiar: Map<String, String> = emptyMap()
+  val familiar: Map<String, String> = emptyMap(),
+  val pinned: LanSnapshot? = null, val baselineName: String = ""
 ) {
   fun record(scan: LanSnapshot) = copy(latest = scan, previous = latest)
-  fun changes(): List<String> {
-    val before = previous?.hosts?.associateBy { it.ip } ?: return emptyList()
+  fun pin(name: String, expectedTime: Long): LanHistory =
+    if (name.isBlank()) copy(pinned = null, baselineName = "")
+    else if (latest?.time == expectedTime) copy(pinned = latest, baselineName = name.trim().take(64))
+    else this
+
+  fun changes(reference: LanSnapshot? = pinned ?: previous): List<String> {
+    val before = reference?.hosts?.associateBy { it.ip } ?: return emptyList()
     val after = latest?.hosts?.associateBy { it.ip } ?: return emptyList()
     return buildList {
       for (ip in (before.keys + after.keys).sortedBy(ReconMerge::ipToLong)) {

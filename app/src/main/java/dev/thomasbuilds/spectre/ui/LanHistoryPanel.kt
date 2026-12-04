@@ -16,16 +16,21 @@ private fun scanDate(time: Long) = DateFormat.getDateTimeInstance(DateFormat.SHO
 
 @Composable
 internal fun LanHistoryPanel(history: LanHistory, persistent: Boolean, scanning: Boolean, onLabel: (ObservedHost, String) -> Unit,
-  onForget: () -> Unit, onInspect: (String) -> Unit) {
+  onPin: (String, Long) -> Unit, onForget: () -> Unit, onInspect: (String) -> Unit) {
   var editing by remember { mutableStateOf<ObservedHost?>(null) }
   var text by remember { mutableStateOf("") }
   var forget by remember { mutableStateOf(false) }
   val latest = history.latest
-  val changes = remember(history) { history.changes() }
+  var naming by remember { mutableStateOf(false) }
+  var pinTime by remember { mutableLongStateOf(0) }
+  var name by remember { mutableStateOf("") }
+  var usePrevious by remember(history.pinned) { mutableStateOf(false) }
+  val reference = if (usePrevious) history.previous else history.pinned ?: history.previous
+  val changes = remember(history,reference) { history.changes(reference) }
   LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     item {
       Text("Network changes", style = MaterialTheme.typography.titleLarge)
-      Text(if (persistent) "The two most recent completed scans are saved on this phone."
+      Text(if (persistent) "This phone keeps the latest two scans and any baseline you pin for this Wi-Fi network."
         else "Session history only. This connection has no identifiable Wi-Fi access point.",
         style = MaterialTheme.typography.bodySmall)
     }
@@ -33,10 +38,19 @@ internal fun LanHistoryPanel(history: LanHistory, persistent: Boolean, scanning:
     else {
       item {
         Text("Latest scan · ${scanDate(latest.time)}", style = MaterialTheme.typography.titleSmall)
-        Text(history.previous?.let { "Compared with ${scanDate(it.time)}" }
+        Text(reference?.let { "Compared with " + (if (history.pinned != null && !usePrevious) history.baselineName + " · " else "") + scanDate(it.time) }
           ?: "Baseline saved. The next completed scan will show changes.")
       }
-      if (history.previous != null && changes.isEmpty()) item { Text("No observed address, hostname or port changes.") }
+      if (persistent) item {
+        if (history.pinned != null && history.previous != null) TextButton(onClick = { usePrevious = !usePrevious }) {
+          Text(if (usePrevious) "Compare with pinned baseline" else "Compare with previous scan")
+        }
+        TextButton(enabled = !scanning, onClick = {
+          pinTime = latest.time; name = history.baselineName.ifBlank { "Home baseline" }; naming = true
+        }) { Text(if (history.pinned == null) "Pin latest scan" else "Replace pinned baseline") }
+        if (history.pinned != null) TextButton(onClick = { onPin("", latest.time) }) { Text("Unpin baseline") }
+      }
+      if (reference != null && changes.isEmpty()) item { Text("No observed address, hostname or port changes.") }
       items(changes) { Text(it, style = MaterialTheme.typography.bodyMedium) }
       item { HorizontalDivider(); Text("Last scan · ${latest.hosts.size} addresses", Modifier.padding(top = 12.dp),
         style = MaterialTheme.typography.titleMedium) }
@@ -61,6 +75,12 @@ internal fun LanHistoryPanel(history: LanHistory, persistent: Boolean, scanning:
       item { TextButton(enabled = !scanning, onClick = { forget = true }) { Text("Forget this network history") } }
     }
   }
+  if (naming) AlertDialog(onDismissRequest = { naming = false }, title = { Text("Pin latest scan") },
+    text = { OutlinedTextField(name, { name = it.take(64) }, label = { Text("Baseline name") }, singleLine = true) },
+    confirmButton = { TextButton(enabled = name.isNotBlank() && latest?.time == pinTime, onClick = {
+      onPin(name,pinTime); usePrevious = false; naming = false
+    }) { Text("Pin baseline") } },
+    dismissButton = { TextButton(onClick = { naming = false }) { Text("Cancel") } })
   editing?.let { host ->
     AlertDialog(onDismissRequest = { editing = null }, title = { Text("Familiar address") }, text = {
       Column {
@@ -72,7 +92,7 @@ internal fun LanHistoryPanel(history: LanHistory, persistent: Boolean, scanning:
       dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } })
   }
   if (forget) AlertDialog(onDismissRequest = { forget = false }, title = { Text("Forget this network history?") },
-    text = { Text("Delete both saved scans and all familiar-address labels for this network.") },
+    text = { Text("Delete saved scans, the pinned baseline and familiar-address labels for this network.") },
     confirmButton = { TextButton(onClick = { onForget(); forget = false }) { Text("Forget") } },
     dismissButton = { TextButton(onClick = { forget = false }) { Text("Cancel") } })
 }

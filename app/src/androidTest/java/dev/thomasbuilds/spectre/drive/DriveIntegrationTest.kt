@@ -37,8 +37,16 @@ class DriveIntegrationTest : Instrumentation() {
       check(store.trips().single { it.id==id }.rows==0)
       fix.longitude=0.1
       repeat(2) { store.observe(listOf(scan),fix) }
+      check(store.health.value.duplicates == 1L && store.health.value.excluded == 1L && store.health.value.saved > 0)
+      SystemClock.sleep(10)
+      scan.timestamp = SystemClock.elapsedRealtimeNanos()/1000
+      scan.BSSID = "02:50:00:00:00:02"
+      scan.SSID = "Excluded fixture"
+      fix.longitude = 0.2
+      store.observe(listOf(scan),fix)
       store.stop()
-      check(store.trips().single { it.id==id }.rows==1)
+      check(store.trips().single { it.id==id }.rows==2)
+      verifyReview(store,id)
       val csv = ByteArrayOutputStream().also { store.export(id,it) }.toString("UTF-8")
       check(csv.contains("\"Fixture, \"\"Lab\"\"\"") && csv.contains(",0.0,0.1,") && csv.lines()[1]==DriveFormat.columns)
       for (site in UploadSite.entries) {
@@ -64,6 +72,32 @@ class DriveIntegrationTest : Instrumentation() {
       for(site in UploadSite.entries) store.finish(id,site,"Test ended")
       store.delete(id);store.setZone(oldZone)
     }
+  }
+
+  private fun verifyReview(store: DriveStore, id: Long) {
+    val review = TripReview(store,id)
+    val bounds = review.extent()
+    val all = ShareSelection(bounds.first,bounds.last)
+    val area = all.copy(area = HomeZone(Point(0.0,0.2),100))
+    check(review.preview(bounds,all).unique == 2)
+    check(review.preview(bounds,area).included == 1)
+    check(review.preview(bounds,all.copy(from = bounds.last,removeInterval = true)) == review.preview(bounds,area))
+    val before = store.trips().size
+    check(runCatching { review.saveCopy(all.copy(removeInterval = true)) }.isFailure)
+    check(store.trips().size == before)
+    val copy = review.saveCopy(area)
+    try {
+      val trip = store.trips().single { it.id == copy }
+      check(trip.source == id && trip.rows == 1 && trip.wigle == "Ready")
+      val csv = ByteArrayOutputStream().also { store.export(copy,it) }.toString("UTF-8")
+      check(csv.contains("Fixture,") && !csv.contains("Excluded fixture") && !csv.contains(",0.0,0.2,"))
+      for (site in UploadSite.entries) {
+        val conn = FixtureConnection(if (site == UploadSite.WIGLE) """{"success":true}""" else """{"accepted":true}""")
+        check(DriveUpload.send(site,"review.csv","user","fixture",{ store.export(copy,it) }) { conn } == "Accepted")
+        check(csv in conn.sent.toString("UTF-8") && "Excluded fixture" !in conn.sent.toString("UTF-8"))
+      }
+      check(store.trips().single { it.id == id }.rows == 2)
+    } finally { store.delete(copy) }
   }
 
   private class FixtureConnection(private val reply: String): HttpURLConnection(URL("https://example.invalid")) {

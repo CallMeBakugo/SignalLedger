@@ -22,6 +22,19 @@ class LanToolsTest {
     assertTrue(changed.record(changed.latest!!).changes().isEmpty())
   }
 
+  @Test fun pinSurvivesRollingScansAndCanBeRemoved() {
+    val first = LanSnapshot(1, listOf(a))
+    var history = LanHistory().record(first)
+    assertNull(history.pin("outdated", 2).pinned)
+    history = history.pin("Home", 1)
+    for (time in 2L..5L) history = history.record(LanSnapshot(time,listOf(b)))
+    assertEquals(first,history.pinned)
+    assertEquals("Home",history.baselineName)
+    assertEquals(2,history.changes().size)
+    assertTrue(history.changes(history.previous).isEmpty())
+    assertTrue(history.pin("",5).changes().isEmpty())
+  }
+
   @Test fun labelsDoNotTransferToANewNameAtTheSameAddress() {
     val replacement = a.copy(name = "other.local")
     assertNotEquals(a.labelKey, replacement.labelKey)

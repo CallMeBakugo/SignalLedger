@@ -115,6 +115,9 @@ class SpectreViewModel(
     if (ok) ensureServiceRunning()
     return ok
   }
+  fun unmuteWatch(key: String) { boundService.value?.watch?.unmute(key) }
+  fun muteForTrip(key: String, id: Long) { boundService.value?.watch?.muteForTrip(key, id) }
+  fun muteForWatch(key: String) { boundService.value?.watch?.muteForWatch(key) }
   fun muteWatch(key: String?) { boundService.value?.watch?.mute(key) }
   internal val driveStore = dev.thomasbuilds.spectre.drive.DriveStore.get(application)
   internal val driveFeedback = MutableStateFlow("")

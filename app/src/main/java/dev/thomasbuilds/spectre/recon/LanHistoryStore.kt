@@ -22,11 +22,22 @@ internal class LanHistoryStore(context: Context) {
       val saved = decode(prefs[profile])
       prefs[profile] = encode(saved.record(scan))
       if (prefs.asMap().size > 16) {
-        val oldest = prefs.asMap().filterKeys { it != profile }.minByOrNull {
-          JSONObject(it.value as String).optJSONObject("latest")?.optLong("time") ?: 0
+        val unpinned = prefs.asMap().filterValues { !JSONObject(it as String).has("pinned") }
+        if (unpinned.size > 16) {
+          val oldest = unpinned.filterKeys { it != profile }.minBy {
+            JSONObject(it.value as String).optJSONObject("latest")?.optLong("time") ?: 0
+          }
+          prefs.remove(stringPreferencesKey(oldest.key.name))
         }
-        if (oldest != null) prefs.remove(stringPreferencesKey(oldest.key.name))
       }
+    }
+  }
+
+  suspend fun pin(key: String, name: String, expectedTime: Long) {
+    val profile = stringPreferencesKey(key)
+    store.edit { prefs ->
+      val current = prefs[profile] ?: return@edit
+      prefs[profile] = encode(decode(current).pin(name, expectedTime))
     }
   }
 
@@ -54,6 +65,7 @@ internal class LanHistoryStore(context: Context) {
     return JSONObject().apply {
       history.latest?.let { put("latest", snapshot(it)) }
       history.previous?.let { put("previous", snapshot(it)) }
+      history.pinned?.let { put("pinned", snapshot(it)); put("baselineName", history.baselineName) }
       put("labels", JSONObject(history.familiar))
     }.toString()
   }
@@ -72,6 +84,7 @@ internal class LanHistoryStore(context: Context) {
     }
     val labels = json.getJSONObject("labels")
     return LanHistory(snapshot(json.optJSONObject("latest")), snapshot(json.optJSONObject("previous")),
-      labels.keys().asSequence().associateWith { labels.getString(it) })
+      labels.keys().asSequence().associateWith { labels.getString(it) },
+      snapshot(json.optJSONObject("pinned")), json.optString("baselineName"))
   }
 }
