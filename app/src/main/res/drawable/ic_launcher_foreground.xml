@@ -1,7 +1,12 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-  android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-  <path android:strokeColor="#103D39" android:strokeWidth="4.5" android:strokeLineCap="round"
-    android:strokeLineJoin="round" android:pathData="M32,57 L40,57 L46,43 L53,68 L61,37 L67,55 L76,55"/>
-  <path android:strokeColor="#103D39" android:strokeWidth="3" android:strokeLineCap="round"
-    android:pathData="M34,76 L74,76"/>
+  android:width="108dp" android:height="108dp"
+  android:viewportWidth="108" android:viewportHeight="108">
+  <!-- A pair of open radar rings leaves room for the sweep at launcher size. -->
+  <path android:fillColor="@android:color/transparent"
+    android:strokeColor="#69EDDA" android:strokeWidth="5.5" android:strokeLineCap="round"
+    android:pathData="M54,28 A26,26 0,1 0,80 54 M54,39.5 A14.5,14.5 0,1 0,68.5 54" />
+  <path android:fillColor="@android:color/transparent"
+    android:strokeColor="#FFCA63" android:strokeWidth="5.5" android:strokeLineCap="round"
+    android:pathData="M54,54 L72.4,35.6" />
+  <path android:fillColor="#FFCA63" android:pathData="M59.2,54 A5.2,5.2 0,1 1,48.8 54 A5.2,5.2 0,1 1,59.2 54 Z" />
 </vector>
