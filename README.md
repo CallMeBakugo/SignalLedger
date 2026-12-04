@@ -1,6 +1,16 @@
+<img src="docs/launcher.png" alt="Signal Ledger Android launcher icon" width="104" height="104">
+
 # Signal Ledger
 
-Signal Ledger is an Android 12+ wireless survey app. Open **Bluetooth timeline** at the top of the dashboard to see what changed during the current monitoring session. Tap an event for its evidence and the recent signal-strength graph for that address.
+Signal Ledger turns a phone’s Bluetooth, Wi-Fi, cellular and satellite observations into a survey you can revisit. The Bluetooth timeline shows when an address appeared, went quiet or changed its advertisement. Tap an event to see the evidence and its recent signal strength.
+
+Requires Android 12 or newer. Download the signed APK from [GitHub Releases](https://github.com/CallMeBakugo/SignalLedger/releases/latest), or paste `https://github.com/CallMeBakugo/SignalLedger` into **Add App** in Obtainium to receive updates.
+
+## Start a survey
+
+1. Open the dashboard, grant the radio permissions for the measurements you want, and open **Bluetooth timeline**. A survey indoors is enough to start seeing nearby advertisements.
+2. Under **Sessions**, name and save a summary. Repeat in another room or on another day to compare the identifiers the phone observed. Bluetooth addresses can rotate between readings.
+3. For longer surveys, choose [Background watch](#background-watch) for opt-in Bluetooth alerts or [Wardriving](#wardriving) to record Wi-Fi observations. You can review the trip on an offline map and exclude areas before sharing.
 
 ## Reading the timeline
 
@@ -86,4 +96,4 @@ The debug APK is under `app/build/outputs/apk/debug/`. The release package is `o
 
 ## Attribution
 
-Signal Ledger is a modified version of Spectre by Thomas Giudici and contributors, based on upstream commit `919e402fa09633d1c27a4f6e6c4c3472d292c49b`. Signal Ledger adds the traffic journal, signal history, evidence filters and two-device beacon check. Both projects use GPL-3.0-only. The upstream source namespace is retained. [Upstream revision](https://github.com/thomasbuilds/Spectre/tree/919e402fa09633d1c27a4f6e6c4c3472d292c49b) · [License](LICENSE)
+Signal Ledger is a modified version of Spectre by Thomas Giudici and contributors, based on upstream commit `919e402fa09633d1c27a4f6e6c4c3472d292c49b`. Signal Ledger adds the Bluetooth timeline, session comparisons, background watch, Wi-Fi trip recording and review, and local-network change history. Both projects use GPL-3.0-only. The upstream source namespace is retained. [Upstream revision](https://github.com/thomasbuilds/Spectre/tree/919e402fa09633d1c27a4f6e6c4c3472d292c49b) · [License](LICENSE)
