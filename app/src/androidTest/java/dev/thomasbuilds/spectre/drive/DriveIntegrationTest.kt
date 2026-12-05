@@ -14,7 +14,7 @@ import java.net.URL
 class DriveIntegrationTest : Instrumentation() {
   override fun onCreate(arguments: Bundle?) { super.onCreate(arguments); start() }
   override fun onStart() {
-    val result = runCatching { verify() }
+    val result = runCatching { verify(); verifyFirmwareStore(targetContext) }
     finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,
       Bundle().apply { putString("drive",result.exceptionOrNull()?.stackTraceToString() ?: "PASS") })
   }

@@ -49,7 +49,8 @@ internal fun BluetoothExpandable(
   device: BluetoothSignal,
   expanded: Boolean,
   onToggle: () -> Unit,
-  resolveBleDevice: (String) -> BluetoothDevice?
+  resolveBleDevice: (String) -> BluetoothDevice?,
+  onOpenAudit: (String) -> Unit
 ) {
   val context = LocalContext.current
   val inspector = remember { GattInspector(context) }
@@ -168,6 +169,11 @@ internal fun BluetoothExpandable(
             else -> {}
           }
         }
+        if (device.isConnectable) TextButton(onClick = {
+          inspector.cancel()
+          inspection = GattInspection.Idle
+          onOpenAudit(device.mac)
+        }) { Text("GATT access checks") }
         val done = inspection as? GattInspection.Done
         if (done != null) {
           Spacer(Modifier.height(6.dp))

@@ -17,6 +17,8 @@ import java.util.Date
 
 @Composable
 internal fun RadioSessionsScreen(live: RadioSummary, back: () -> Unit) {
+  var firmware by rememberSaveable { mutableStateOf(false) }
+  if (firmware) dev.thomasbuilds.spectre.ui.components.FirmwareLibrary { firmware = false }
   val ctx = LocalContext.current
   val store = remember(ctx) { RadioSessionStore(ctx) }
   val sessions by store.sessions.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -34,6 +36,7 @@ internal fun RadioSessionsScreen(live: RadioSummary, back: () -> Unit) {
     BackTopBar("Bluetooth sessions",back)
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
       item {
+        TextButton({ firmware = true }) { Text("Saved firmware snapshots") }
         Text("Save current survey",style = MaterialTheme.typography.titleMedium)
         Text("Saves manufacturer IDs, service identifiers and counts on this phone. Device names and addresses are omitted. Clear the live timeline to start a separate survey.")
         Text("${live.reports} reports · ${live.companies.size} manufacturers · ${live.services.size} services · ${live.bursts} repeat events")

@@ -46,6 +46,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -92,6 +93,11 @@ fun DashboardScreen(
   var expandedDetailKey by rememberSaveable(expanded) { mutableStateOf<String?>(null) }
   var detailAnchorIndex by rememberSaveable(expanded) { mutableIntStateOf(-1) }
   val detailState = rememberDetailListState()
+  // A connected peripheral can stop advertising and disappear from the live list.
+  var auditMac by remember { mutableStateOf<String?>(null) }
+  auditMac?.let { mac ->
+    dev.thomasbuilds.spectre.ui.components.GattAuditDialog(mac,viewModel::bleRemoteDevice) { auditMac = null }
+  }
   // Expanding a row freezes the Bluetooth list order, an explicit filter/sort edit should release
   // that freeze so the change takes effect instead of showing the stale frozen snapshot.
   LaunchedEffect(
@@ -369,7 +375,8 @@ fun DashboardScreen(
           onOpenRecon = onOpenRecon,
           showStaleWifi = settings.showStaleWifi,
           showStaleBluetooth = settings.showStaleBluetooth,
-          resolveBleDevice = viewModel::bleRemoteDevice
+          resolveBleDevice = viewModel::bleRemoteDevice,
+          onOpenAudit = { auditMac = it }
         )
       }
     }

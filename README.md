@@ -84,6 +84,14 @@ The dashboard includes Spectre’s Wi-Fi, cellular, GNSS, and Bluetooth views. T
 
 To check two phones, open **Bluetooth timeline → Listen for test beacon** on the receiver. On the sender, expand **Bluetooth**, open **Broadcast a BLE beacon**, leave the default UUID selected, and tap **Broadcast**. The receiver shows a confirmation inside the timeline when it hears the marker during its one-minute check. Tap **Stop** on the sender when done.
 
+## GATT access checks and firmware snapshots
+
+Open **Bluetooth**, expand your connectable peripheral, and tap **GATT access checks**. This view discovers the service table without reading characteristic values. Select a readable characteristic, choose **Pairing expected** or **Public read expected**, then tap **Run one read**. Android may start pairing. The result shows the GATT status, observed bond transitions and any system pairing request seen during that read. A successful read with no observed bond merits review if you expected pairing. Bond state alone cannot establish whether the link was encrypted. Timeouts, connection loss and transport failures are inconclusive.
+
+Choose **Save firmware snapshot**, enter a device label and firmware version, then repeat after updating your peripheral. Use the same device label for both captures. Open **Saved firmware snapshots** from the check screen or **Bluetooth timeline → Sessions**. Choose **Use as before** on one snapshot and **Compare** on another to see changes in services, characteristic properties and the latest manual read check for each characteristic. Repeated UUIDs are compared in aggregate where individual instances are ambiguous. Android may cache a peripheral’s service table. The comparison reflects what Android reported during each discovery.
+
+Up to 40 snapshots are stored on the phone until deleted. Each contains user-entered labels, service and characteristic identifiers, properties and read outcomes. Characteristic values, Bluetooth addresses and pairing credentials are omitted.
+
 ## Build
 
 Use JDK 21 and an Android SDK with platform 37.0. Set `ANDROID_HOME` to the SDK directory, then run:

@@ -72,7 +72,8 @@ fun LazyListScope.detailListSection(
   onOpenRecon: () -> Unit,
   showStaleWifi: Boolean,
   showStaleBluetooth: Boolean,
-  resolveBleDevice: (String) -> BluetoothDevice?
+  resolveBleDevice: (String) -> BluetoothDevice?,
+  onOpenAudit: (String) -> Unit
 ) {
   when (source) {
     SignalSource.CELLULAR -> {
@@ -206,7 +207,8 @@ fun LazyListScope.detailListSection(
                   holder.btFrozenList = if (expandedKey == b.mac) null else ordered
                   onToggle(b.mac, idx)
                 },
-                resolveBleDevice = resolveBleDevice
+                resolveBleDevice = resolveBleDevice,
+                onOpenAudit = onOpenAudit
               )
             }
           }

@@ -72,12 +72,16 @@ class GattInspector(
 
   @Volatile private var pendingWrite: ((Boolean, String) -> Unit)? = null
 
+  private var readCheck: GattReadCheck? = null
+
   fun hasPermission(): Boolean = context.hasPermission(Manifest.permission.BLUETOOTH_CONNECT)
 
   @SuppressLint("MissingPermission")
   fun inspect(
     mac: String,
     liveDevice: BluetoothDevice?,
+    discoveryOnly: Boolean = false,
+    onLinkClosed: () -> Unit = {},
     callback: (GattInspection) -> Unit
   ) {
     if (!hasPermission()) {
@@ -94,17 +98,10 @@ class GattInspector(
       return
     }
 
-    session?.cancelled = true
-    pendingWrite = null
-    mainHandler.removeCallbacksAndMessages(null)
-    runCatching {
-      gatt?.disconnect()
-      gatt?.close()
-    }
-    gatt = null
+    cancel()
 
     callback(GattInspection.Connecting)
-    val s = Session(mac, callback)
+    val s = Session(mac, discoveryOnly, onLinkClosed, callback)
     session = s
 
     val cb =
@@ -117,22 +114,30 @@ class GattInspector(
           when (newState) {
             BluetoothProfile.STATE_CONNECTED -> {
               mainHandler.post {
-                if (s.completed || s.cancelled) {
+                if (s.completed || s.cancelled || gatt !== g) {
                   runCatching { g.close() }
                   if (gatt == g) gatt = null
                   return@post
                 }
                 s.connected = true
                 s.disarmConnectTimeout()
+                s.armConnectTimeout()
                 s.deliver(GattInspection.DiscoveringServices)
-                runCatching { g.discoverServices() }
+                if (!runCatching { g.discoverServices() }.getOrDefault(false))
+                  s.finishWithError(g, "Service discovery did not start")
               }
             }
 
             BluetoothProfile.STATE_DISCONNECTED -> {
               mainHandler.post {
+                if (s.cancelled || session !== s || gatt !== g) {
+                  runCatching { g.close() }
+                  return@post
+                }
                 when {
                   s.completed -> {
+                    readCheck?.finish(ReadOutcome.DISCONNECTED)
+                    s.onLinkClosed()
                     runCatching { g.close() }
                     if (gatt == g) gatt = null
                   }
@@ -151,7 +156,8 @@ class GattInspector(
                   }
 
                   else -> {
-                    s.deliverDone(g, close = true)
+                    if (s.discoveryOnly) s.finishWithError(g, "Disconnected before discovery finished")
+                    else s.deliverDone(g, close = true)
                   }
                 }
               }
@@ -164,13 +170,14 @@ class GattInspector(
           status: Int
         ) {
           mainHandler.post {
-            if (s.completed || s.cancelled) return@post
+            if (s.completed || s.cancelled || gatt !== g) return@post
             if (status != BluetoothGatt.GATT_SUCCESS) {
               s.finishWithError(g, "Service discovery failed (status $status)")
               return@post
             }
             s.bind(g.services)
-            s.startReading()
+            s.disarmConnectTimeout()
+            if (s.discoveryOnly) s.deliverDone(g, close = false) else s.startReading()
           }
         }
 
@@ -180,7 +187,11 @@ class GattInspector(
           value: ByteArray,
           status: Int
         ) {
-          mainHandler.post { s.onRead(characteristic, value, status) }
+          mainHandler.post {
+            if (!s.cancelled && gatt === g) {
+              if (s.discoveryOnly) readCheck?.onRead(characteristic,status) else s.onRead(characteristic,value,status)
+            }
+          }
         }
 
         @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
@@ -190,7 +201,22 @@ class GattInspector(
           status: Int
         ) {
           val value = characteristic.value ?: ByteArray(0)
-          mainHandler.post { s.onRead(characteristic, value, status) }
+          mainHandler.post {
+            if (!s.cancelled && gatt === g) {
+              if (s.discoveryOnly) readCheck?.onRead(characteristic,status) else s.onRead(characteristic,value,status)
+            }
+          }
+        }
+
+        override fun onServiceChanged(gatt: BluetoothGatt) {
+          mainHandler.post {
+            if (s.discoveryOnly && !s.cancelled && this@GattInspector.gatt === gatt) {
+              readCheck?.finish(ReadOutcome.DISCONNECTED)
+              cancel()
+              callback(GattInspection.Failed("Service table changed. Discover services again."))
+              onLinkClosed()
+            }
+          }
         }
 
         override fun onCharacteristicWrite(
@@ -200,6 +226,7 @@ class GattInspector(
         ) {
           val uuid = characteristic.uuid
           mainHandler.post {
+            if (s.cancelled || gatt !== g) return@post
             val cb = pendingWrite
             pendingWrite = null
             val ok = status == BluetoothGatt.GATT_SUCCESS
@@ -246,6 +273,8 @@ class GattInspector(
 
   @SuppressLint("MissingPermission")
   fun cancel() {
+    readCheck?.cancel()
+    readCheck = null
     session?.cancelled = true
     pendingWrite = null
     mainHandler.removeCallbacksAndMessages(null)
@@ -255,6 +284,29 @@ class GattInspector(
     }
     gatt = null
     session = null
+  }
+
+  internal fun checkAccess(serviceIndex: Int, characteristicIndex: Int, expectPairing: Boolean,
+    result: (AccessCheck) -> Unit) {
+    val s = session
+    val link = gatt
+    val selected = s?.characteristic(serviceIndex,characteristicIndex)
+    if (link == null || selected == null || !s.discoveryOnly || !s.completed || !hasPermission() ||
+      readCheck != null || selected.properties and BluetoothGattCharacteristic.PROPERTY_READ == 0) {
+      result(AccessCheck(expectPairing,ReadOutcome.REJECTED,null,listOf(BondPhase.UNKNOWN),false))
+      return
+    }
+    val check = GattReadCheck(context,mainHandler,link,selected,expectPairing) { observation ->
+      readCheck = null
+      if (observation.outcome == ReadOutcome.TIMEOUT) {
+        // Android may still deliver the original response. Use a fresh connection for the next check.
+        cancel()
+        s.onLinkClosed()
+      }
+      result(observation)
+    }
+    readCheck = check
+    check.start()
   }
 
   @SuppressLint("MissingPermission")
@@ -329,6 +381,8 @@ class GattInspector(
 
   private inner class Session(
     val mac: String,
+    val discoveryOnly: Boolean,
+    val onLinkClosed: () -> Unit,
     val callback: (GattInspection) -> Unit
   ) {
     @Volatile var completed: Boolean = false
@@ -351,7 +405,8 @@ class GattInspector(
     private var timeoutToken: Runnable? = null
 
     fun bind(svcs: List<BluetoothGattService>) {
-      services = svcs
+      services = svcs.toList()
+      if (discoveryOnly) return
       svcs.forEach { svc ->
         svc.characteristics.forEach { ch ->
           if (ch.properties and BluetoothGattCharacteristic.PROPERTY_READ != 0) {
@@ -361,6 +416,9 @@ class GattInspector(
       }
       totalReads = queue.size
     }
+
+    fun characteristic(serviceIndex: Int, charIndex: Int) =
+      services.getOrNull(serviceIndex)?.characteristics?.getOrNull(charIndex)
 
     fun startReading() {
       deliver(GattInspection.ReadingValues(0, totalReads))
@@ -428,8 +486,8 @@ class GattInspector(
     fun armConnectTimeout() {
       val token =
         Runnable {
-          if (connected || completed || cancelled) return@Runnable
-          finishWithError(gatt, "Connect timed out")
+          if (completed || cancelled) return@Runnable
+          finishWithError(gatt, if (connected) "Service discovery timed out" else "Connect timed out")
         }
       connectTimeoutToken = token
       mainHandler.postDelayed(token, CONNECT_TIMEOUT_MS)
