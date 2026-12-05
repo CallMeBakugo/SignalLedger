@@ -103,8 +103,8 @@ class RFMonitorService : Service() {
     notifications.cancel(WATCH_ALERT_ID)
   }
 
-  private fun watchIntent() = PendingIntent.getActivity(this, 3,
-    Intent(this, MainActivity::class.java).setAction(ACTION_SHOW_WATCH)
+  private fun screenIntent(action: String, request: Int) = PendingIntent.getActivity(this, request,
+    Intent(this, MainActivity::class.java).setAction(action)
       .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE)
 
   private fun notifyWatch(alert: WatchAlert) {
@@ -114,7 +114,7 @@ class RFMonitorService : Service() {
       .setSmallIcon(R.drawable.ic_notification).setContentTitle(alert.kind.title)
       .setContentText("Tap to review the observations in Background watch.")
       .setAutoCancel(true).setSilent(quiet).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-      .setContentIntent(watchIntent()).build()
+      .setContentIntent(screenIntent(ACTION_SHOW_WATCH, 3)).build()
     try { notifications.notify(WATCH_ALERT_ID, n); if (!quiet) lastWatchNotice = now } catch (_: SecurityException) {}
   }
 
@@ -521,13 +521,13 @@ class RFMonitorService : Service() {
             setSubText("Since last save")
           } else setSubText("Waiting for first save")
         }.setContentText(if (watch.state.value.active) "Background watch is also on" else "Wi-Fi observations stay on this phone")
-        .setContentIntent(pi).setOngoing(true).setSilent(true).addAction(0,"Stop trip",stop).build()
+        .setContentIntent(screenIntent(ACTION_SHOW_DRIVE, 7)).setOngoing(true).setSilent(true).addAction(0,"Stop trip",stop).build()
     }
     if (watch.state.value.active) {
       val summary = bluetoothScanner.scanProblem.value ?: listOfNotNull("Smart glasses".takeIf { watch.state.value.glasses },
         "device patterns".takeIf { watch.state.value.patterns }).joinToString(" and ")
       return NotificationCompat.Builder(this, CHANNEL_ID_VISIBLE).setSmallIcon(R.drawable.ic_notification)
-        .setContentTitle("Background watch").setContentText(summary).setContentIntent(watchIntent())
+        .setContentTitle("Background watch").setContentText(summary).setContentIntent(screenIntent(ACTION_SHOW_WATCH, 3))
         .setOngoing(true).setSilent(true).setShowWhen(false).addAction(0, "Stop monitoring", shutdownPi).build()
     }
     val channelId = if (isAppForeground) CHANNEL_ID_QUIET else CHANNEL_ID_VISIBLE
@@ -582,6 +582,7 @@ class RFMonitorService : Service() {
     private const val TAG = "RFMonitor"
 
     private const val ACTION_STOP_DRIVE = "org.callmebakugo.signalledger.STOP_DRIVE"
+    const val ACTION_SHOW_DRIVE = "org.callmebakugo.signalledger.SHOW_DRIVE"
     const val ACTION_SHOW_WATCH = "org.callmebakugo.signalledger.SHOW_WATCH"
     private const val WATCH_CHANNEL = "background_watch_alerts"
     private const val WATCH_ALERT_ID = 4

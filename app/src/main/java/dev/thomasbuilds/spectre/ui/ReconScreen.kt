@@ -8,6 +8,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -196,7 +198,7 @@ private fun NetworkScreen(connection: LanConnection?, onBack: () -> Unit) {
       BackTopBar(title = "Network tools", onBack = onBack) {
         InfoButton(title = "Local network scan", body = HelpEntries.ReconScreen)
       }
-      Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         NetworkTab.entries.forEach { item ->
           FilterChip(selected = tab == item, onClick = { tab = item }, enabled = !toolBusy, label = { Text(item.title) })
         }
@@ -242,7 +244,7 @@ private fun NetworkScreen(connection: LanConnection?, onBack: () -> Unit) {
         }
         Spacer(Modifier.height(16.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           Button(
             enabled = !scanning && subnet != null,
             onClick = {

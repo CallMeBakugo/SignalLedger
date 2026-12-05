@@ -137,6 +137,9 @@ class GattInspector(
                 when {
                   s.completed -> {
                     readCheck?.finish(ReadOutcome.DISCONNECTED)
+                    val write = pendingWrite
+                    pendingWrite = null
+                    write?.invoke(false, "Disconnected before write confirmation")
                     s.onLinkClosed()
                     runCatching { g.close() }
                     if (gatt == g) gatt = null
@@ -156,8 +159,7 @@ class GattInspector(
                   }
 
                   else -> {
-                    if (s.discoveryOnly) s.finishWithError(g, "Disconnected before discovery finished")
-                    else s.deliverDone(g, close = true)
+                    s.finishWithError(g, "Disconnected before inspection finished")
                   }
                 }
               }
@@ -177,7 +179,7 @@ class GattInspector(
             }
             s.bind(g.services)
             s.disarmConnectTimeout()
-            if (s.discoveryOnly) s.deliverDone(g, close = false) else s.startReading()
+            if (s.discoveryOnly) s.deliverDone() else s.startReading()
           }
         }
 
@@ -210,9 +212,11 @@ class GattInspector(
 
         override fun onServiceChanged(gatt: BluetoothGatt) {
           mainHandler.post {
-            if (s.discoveryOnly && !s.cancelled && this@GattInspector.gatt === gatt) {
+            if (!s.cancelled && this@GattInspector.gatt === gatt) {
               readCheck?.finish(ReadOutcome.DISCONNECTED)
+              val write = pendingWrite
               cancel()
+              write?.invoke(false, "Service table changed before write confirmation")
               callback(GattInspection.Failed("Service table changed. Discover services again."))
               onLinkClosed()
             }
@@ -326,11 +330,15 @@ class GattInspector(
       onResult(false, "Not connected. Inspect GATT first.")
       return
     }
-    val service = g.services.firstOrNull { it.uuid.toString().equals(serviceUuid, ignoreCase = true) }
-    val characteristic =
-      service?.characteristics?.firstOrNull { it.uuid.toString().equals(charUuid, ignoreCase = true) }
+    if (pendingWrite != null) {
+      onResult(false, "Waiting for the previous write")
+      return
+    }
+    val matches = g.services.filter { it.uuid.toString().equals(serviceUuid, ignoreCase = true) }
+      .flatMap { it.characteristics }.filter { it.uuid.toString().equals(charUuid, ignoreCase = true) }
+    val characteristic = matches.singleOrNull()
     if (characteristic == null) {
-      onResult(false, "Characteristic not found")
+      onResult(false, if (matches.isEmpty()) "Characteristic not found" else "Multiple characteristics share this UUID")
       return
     }
     val writeType =
@@ -374,7 +382,10 @@ class GattInspector(
     mainHandler.postDelayed({
       if (pendingWrite === onResult) {
         pendingWrite = null
-        onResult(false, "Write timed out (no confirmation)")
+        val previous = session
+        cancel()
+        previous?.onLinkClosed()
+        onResult(false, "Write unconfirmed. Re-inspect to reconnect.")
       }
     }, WRITE_TIMEOUT_MS)
   }
@@ -431,7 +442,7 @@ class GattInspector(
       val next = queue.firstOrNull()
       val g = gatt
       if (next == null || g == null) {
-        deliverDone(g, close = false)
+        deliverDone()
         return
       }
       val ok = runCatching { g.readCharacteristic(next) }.getOrDefault(false)
@@ -451,11 +462,13 @@ class GattInspector(
       if (cancelled || completed) return
       val expected = queue.firstOrNull() ?: return
       // A late response for an already-timed-out read must not disarm the in-flight read's timeout.
-      if (expected !== characteristic && expected.uuid != characteristic.uuid) return
+      if (expected !== characteristic && (expected.uuid != characteristic.uuid ||
+          expected.instanceId != characteristic.instanceId || expected.service.uuid != characteristic.service.uuid ||
+          expected.service.instanceId != characteristic.service.instanceId)) return
       disarmTimeout()
       queue.removeFirst()
       if (status == BluetoothGatt.GATT_SUCCESS) {
-        values[characteristic] =
+        values[expected] =
           runCatching { GattValueDecoder.decode(characteristic.uuid.toString(), value) }
             .getOrElse { bytesToHex(value) }
       }
@@ -498,17 +511,13 @@ class GattInspector(
       connectTimeoutToken = null
     }
 
-    fun deliverDone(
-      g: BluetoothGatt?,
-      close: Boolean
-    ) {
+    fun deliverDone() {
       if (completed) return
       completed = true
       disarmTimeout()
       disarmConnectTimeout()
       val infos = services.map { it.toInfo(values) }
       deliver(GattInspection.Done(infos))
-      if (close) detach(g)
     }
 
     fun finishWithError(

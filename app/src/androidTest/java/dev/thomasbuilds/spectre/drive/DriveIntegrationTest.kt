@@ -48,6 +48,8 @@ class DriveIntegrationTest : Instrumentation() {
       check(store.trips().single { it.id==id }.rows==2)
       verifyReview(store,id)
       val csv = ByteArrayOutputStream().also { store.export(id,it) }.toString("UTF-8")
+      val version = targetContext.packageManager.getPackageInfo(targetContext.packageName, 0).versionName
+      check(csv.lineSequence().first().split(',').contains("appRelease=SignalLedger-$version"))
       check(csv.contains("\"Fixture, \"\"Lab\"\"\"") && csv.contains(",0.0,0.1,") && csv.lines()[1]==DriveFormat.columns)
       for (site in UploadSite.entries) {
         val wigle = site==UploadSite.WIGLE

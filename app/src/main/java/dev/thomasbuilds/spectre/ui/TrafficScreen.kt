@@ -68,9 +68,9 @@ internal fun TrafficScreen(viewModel: SpectreViewModel, glassesRequest: Int, onB
   }
   var selected by remember { mutableStateOf<TrafficEvent?>(null) }
   LaunchedEffect(glassesRequest) { if (glassesRequest > 0) selected = null }
-  var confirmClear by rememberSaveable { mutableStateOf(false) }
+  var confirmClear by rememberSaveable(glassesRequest) { mutableStateOf(false) }
   var checkStart by rememberSaveable { mutableLongStateOf(-1L) }
-  var checkResult by rememberSaveable { mutableStateOf<String?>(null) }
+  var checkResult by rememberSaveable(glassesRequest) { mutableStateOf<String?>(null) }
   LaunchedEffect(checkStart, traffic.lastTestBeacon) {
     if (checkStart < 0) return@LaunchedEffect
     if (traffic.lastTestBeacon in checkStart..(checkStart + 60_000)) {
@@ -90,7 +90,7 @@ internal fun TrafficScreen(viewModel: SpectreViewModel, glassesRequest: Int, onB
     ScannerStatus.LOCATION_OFF -> "Location is off. Enable it to resume the radio survey."
     else -> null
   }
-  var sessions by rememberSaveable { mutableStateOf(false) }
+  var sessions by rememberSaveable(glassesRequest) { mutableStateOf(false) }
   if (sessions) {
     androidx.activity.compose.BackHandler { sessions = false }
     RadioSessionsScreen(traffic.summary) { sessions = false }
@@ -98,37 +98,38 @@ internal fun TrafficScreen(viewModel: SpectreViewModel, glassesRequest: Int, onB
   }
   Surface(Modifier.fillMaxSize()) {
     Column(Modifier.safeDrawingPadding()) {
-      BackTopBar("Bluetooth timeline", onBack) {
-        TextButton(onClick = { sessions = true }) { Text("Sessions") }
-        TextButton(onClick = { confirmClear = true }, enabled = traffic.events.isNotEmpty()) { Text("Clear") }
-      }
-      Column(Modifier.padding(horizontal = 16.dp)) {
-        Text("Current session · ${traffic.events.size} retained events", style = MaterialTheme.typography.bodyMedium)
-        Text("Addresses can rotate. Each row describes a radio observation.",
-          style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (unavailable != null) Text(unavailable, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error)
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
-          horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          Category.entries.forEach { item ->
-            FilterChip(selected = category == item, onClick = { category = item }, label = { Text(item.title) })
-          }
-        }
-      }
-      if (category == Category.GLASSES) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-          Text("Notify on new matches this session", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-          Switch(checked = alerts, enabled = unavailable == null || alerts,
-            onCheckedChange = { enabled -> showNotificationSettings = !viewModel.setGlassesAlerts(enabled) },
-            modifier = Modifier.semantics { contentDescription = "Glasses notifications" })
-        }
-        if (showNotificationSettings) TextButton(onClick = {
-          context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName))
-          showNotificationSettings = false
-        }) { Text("Open Android notification settings") }
-      }
-      HorizontalDivider()
+      BackTopBar("Bluetooth timeline", onBack)
       LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+        item {
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { sessions = true }) { Text("Sessions") }
+            TextButton(onClick = { confirmClear = true }, enabled = traffic.events.isNotEmpty()) { Text("Clear") }
+          }
+          Text("Current session · ${traffic.events.size} retained events", style = MaterialTheme.typography.bodyMedium)
+          Text("Addresses can rotate. Each row describes a radio observation.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          if (unavailable != null) Text(unavailable, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error)
+          Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Category.entries.forEach { item ->
+              FilterChip(selected = category == item, onClick = { category = item }, label = { Text(item.title) })
+            }
+          }
+          if (category == Category.GLASSES) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+              Text("Notify on new matches this session", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+              Switch(checked = alerts, enabled = unavailable == null || alerts,
+                onCheckedChange = { enabled -> showNotificationSettings = !viewModel.setGlassesAlerts(enabled) },
+                modifier = Modifier.semantics { contentDescription = "Glasses notifications" })
+            }
+            if (showNotificationSettings) TextButton(onClick = {
+              context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName))
+              showNotificationSettings = false
+            }) { Text("Open Android notification settings") }
+          }
+          HorizontalDivider()
+        }
         if (visible.isEmpty()) item {
           val message = when {
             category == Category.GLASSES -> "No matching eyewear advertisements in this session. A quiet scan can miss glasses."

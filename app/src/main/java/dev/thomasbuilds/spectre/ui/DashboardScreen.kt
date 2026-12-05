@@ -11,7 +11,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,7 +19,14 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.rounded.Route
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.Lan
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -54,11 +60,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.thomasbuilds.spectre.R
 import dev.thomasbuilds.spectre.analysis.ExposureCalculator
 import dev.thomasbuilds.spectre.model.ScannerStatus
 import dev.thomasbuilds.spectre.settings.SettingsRepository
@@ -126,6 +130,7 @@ fun DashboardScreen(
     rememberLauncherForActivityResult(
       ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
+      viewModel.ensureServiceRunning()
       val firstDenied = results.entries.firstOrNull { !it.value }?.key ?: return@rememberLauncherForActivityResult
       val activity = context as? Activity
       val canPromptAgain = activity?.shouldShowRequestPermissionRationale(firstDenied) == true
@@ -208,57 +213,24 @@ fun DashboardScreen(
       horizontalAlignment = Alignment.CenterHorizontally
     ) {
       item(key = "header") {
-        Box(modifier = Modifier.fillMaxWidth()) {
-          Row(
-            modifier =
-              Modifier
-                .align(Alignment.CenterStart)
-                .offset(x = (-7).dp),
-            verticalAlignment = Alignment.CenterVertically
-          ) {
-            Icon(
-              imageVector = ImageVector.vectorResource(R.drawable.ic_launcher_foreground),
-              contentDescription = null,
-              tint = MaterialTheme.colorScheme.onSurface,
-              modifier = Modifier.size(56.dp)
-            )
-            Text(
-              "Signal Ledger",
-              style = MaterialTheme.typography.headlineSmall,
-              fontWeight = FontWeight.SemiBold,
-              color = MaterialTheme.colorScheme.onSurface,
-              modifier = Modifier.offset(x = (-8).dp)
-            )
-          }
-          IconButton(
-            onClick = onOpenSettings,
-            modifier = Modifier.align(Alignment.CenterEnd)
-          ) {
-            Icon(
-              imageVector = Icons.Rounded.Settings,
-              contentDescription = "Settings",
-              tint = MaterialTheme.colorScheme.onSurface
-            )
-          }
+        Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          BrandMark(40.dp)
+          Text("Signal Ledger", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold)
+          IconButton(onClick = onOpenSettings) { Icon(Icons.Rounded.Settings, contentDescription = "Settings") }
         }
       }
 
-      item(key = "traffic") {
-        TrafficEntry(viewModel, onOpenTraffic)
-      }
-
-      item(key = "wardriving") {
-        androidx.compose.material3.OutlinedButton(onClick = onOpenDrive, modifier = Modifier.fillMaxWidth()) { Text("Wardriving") }
-      }
-      item(key = "watch") {
-        androidx.compose.material3.OutlinedButton(onClick = onOpenWatch, modifier = Modifier.fillMaxWidth()) {
-          Text("Background watch")
-        }
-      }
-
-      item(key = "network-tools") {
-        androidx.compose.material3.OutlinedButton(onClick = onOpenRecon, modifier = Modifier.fillMaxWidth()) {
-          Text("Network tools")
+      item(key = "traffic") { TrafficEntry(viewModel, onOpenTraffic) }
+      item(key = "tools") {
+        Spacer(Modifier.height(8.dp))
+        androidx.compose.material3.OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+          DashboardLink("Wardriving", Icons.Rounded.Route, onOpenDrive)
+          androidx.compose.material3.HorizontalDivider()
+          DashboardLink("Background watch", Icons.Rounded.Visibility, onOpenWatch)
+          androidx.compose.material3.HorizontalDivider()
+          DashboardLink("Network tools", Icons.Rounded.Lan, onOpenRecon)
         }
       }
 
@@ -267,7 +239,13 @@ fun DashboardScreen(
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
           ExposureGauge(
             totalDbm = state.totalDbm.toFloat(),
-            complete = state.totalScoreUsable
+            complete = state.totalScoreUsable,
+            pendingLabel = when {
+              locationOff -> "Location is off"
+              ScannerStatus.NO_PERMISSION in listOf(state.cellularStatus, state.wifiStatus, state.bluetoothStatus) -> "Radio permission needed"
+              listOf(state.cellularStatus, state.wifiStatus, state.bluetoothStatus).any { it != ScannerStatus.OK } -> "Some radios are unavailable"
+              else -> "Waiting for signal readings"
+            }
           )
         }
         Spacer(Modifier.height(24.dp))
@@ -276,11 +254,11 @@ fun DashboardScreen(
       item(key = "cards") {
         val liveWifi = state.wifi.filterNot { it.isStale }
         val liveBluetooth = state.bluetooth.filterNot { it.isStale }
-        Column(
-          modifier = Modifier.fillMaxWidth(),
-          verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-          Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        val windowWidth = LocalWindowInfo.current.containerSize.width
+        val density = LocalDensity.current
+        val columns = if (windowWidth / density.density / density.fontScale < 275) 1 else 2
+        FlowRow(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(12.dp),
+          verticalArrangement = Arrangement.spacedBy(12.dp),maxItemsInEachRow = columns) {
             SignalCard(
               title = "Cellular",
               icon = Icons.Rounded.SignalCellularAlt,
@@ -311,8 +289,6 @@ fun DashboardScreen(
               modifier = Modifier.weight(1f),
               onClick = { handleCardTap(SignalSource.WIFI, state.wifiStatus) }
             )
-          }
-          Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SignalCard(
               title = "Bluetooth",
               icon = Icons.Rounded.Bluetooth,
@@ -343,7 +319,6 @@ fun DashboardScreen(
               modifier = Modifier.weight(1f),
               onClick = { handleCardTap(SignalSource.GNSS, state.gnssStatus) }
             )
-          }
         }
       }
 
@@ -448,37 +423,18 @@ private fun EnableDialog(
   )
 }
 
-private fun permissionsForSource(source: SignalSource): Array<String> =
+private fun permissionsForSource(source: SignalSource): Array<String> = buildList {
+  add(Manifest.permission.ACCESS_COARSE_LOCATION)
+  add(Manifest.permission.ACCESS_FINE_LOCATION)
   when (source) {
-    SignalSource.CELLULAR -> {
-      arrayOf(
-        Manifest.permission.READ_PHONE_STATE,
-        Manifest.permission.ACCESS_FINE_LOCATION
-      )
-    }
-
-    SignalSource.WIFI -> {
-      arrayOf(
-        Manifest.permission.ACCESS_FINE_LOCATION,
-        Manifest.permission.ACCESS_WIFI_STATE,
-        Manifest.permission.CHANGE_WIFI_STATE
-      )
-    }
-
+    SignalSource.CELLULAR -> add(Manifest.permission.READ_PHONE_STATE)
     SignalSource.BLUETOOTH -> {
-      arrayOf(
-        Manifest.permission.BLUETOOTH_SCAN,
-        Manifest.permission.BLUETOOTH_CONNECT,
-        Manifest.permission.ACCESS_FINE_LOCATION
-      )
+      add(Manifest.permission.BLUETOOTH_SCAN)
+      add(Manifest.permission.BLUETOOTH_CONNECT)
     }
-
-    SignalSource.GNSS -> {
-      arrayOf(
-        Manifest.permission.ACCESS_FINE_LOCATION
-      )
-    }
+    SignalSource.WIFI, SignalSource.GNSS -> Unit
   }
+}.toTypedArray()
 
 internal fun openAppPermissionSettings(context: Context) {
   runCatching {
@@ -496,5 +452,15 @@ private fun openWirelessSettings(context: Context) {
     context.startActivity(
       Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     )
+  }
+}
+
+@Composable
+private fun DashboardLink(label: String, icon: ImageVector, onClick: () -> Unit) {
+  Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
+    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Icon(icon,contentDescription = null,tint = MaterialTheme.colorScheme.primary)
+    Text(label,Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)
+    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight,contentDescription = null,tint = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }

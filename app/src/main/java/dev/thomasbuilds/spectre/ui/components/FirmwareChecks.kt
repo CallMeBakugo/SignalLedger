@@ -102,7 +102,7 @@ internal fun GattAuditDialog(mac: String, resolve: (String) -> BluetoothDevice?,
   choose?.let { position ->
     val ch = services.getOrNull(position.first)?.characteristics?.getOrNull(position.second)
     AlertDialog(onDismissRequest = { choose = null },title = { Text("Check read access") },text = {
-      Column {
+      Column(Modifier.verticalScroll(rememberScrollState())) {
         Text(ch?.label ?: ch?.uuid.orEmpty())
         Text("What access should this characteristic allow?")
         FilterChip(expected,{ expected = true },{ Text("Pairing expected") })
@@ -187,13 +187,13 @@ internal fun FirmwareLibrary(close: () -> Unit) {
               Column(Modifier.fillMaxWidth().padding(12.dp)) {
                 Text("${snapshot.device} · ${snapshot.firmware}",style = MaterialTheme.typography.titleMedium)
                 Text(DateFormat.getDateTimeInstance().format(Date(snapshot.time)))
-                Row {
+                FlowRow {
                   TextButton({ beforeId = snapshot.id; afterId = null }) { Text(if (beforeId == snapshot.id) "Baseline ✓" else "Use as before") }
                   TextButton({ afterId = snapshot.id },enabled = before?.device == snapshot.device && beforeId != snapshot.id) {
                     Text(if (afterId == snapshot.id) "Compared ✓" else "Compare")
                   }
                 }
-                Row {
+                FlowRow {
                   TextButton({ detail = snapshot }) { Text("View snapshot") }
                   TextButton({ deleting = snapshot }) { Text("Delete") }
                 }

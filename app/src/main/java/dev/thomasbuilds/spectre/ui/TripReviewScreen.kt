@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.thomasbuilds.spectre.drive.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -50,6 +51,7 @@ internal fun TripReviewScreen(store: DriveStore, trip: DriveTrip, feedback: Stri
   var error by remember { mutableStateOf("") }
   val extent by produceState<TripExtent?>(null, review) {
     try { value = withContext(Dispatchers.IO) { review.extent() } }
+    catch (e: CancellationException) { throw e }
     catch (e: Exception) { error = e.localizedMessage ?: "Cannot read this trip." }
   }
   Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -86,6 +88,7 @@ private fun ReviewSelection(review: TripReview, bounds: TripExtent, trip: DriveT
   val counts = key(selection) {
     produceState<ReviewCounts?>(null, review) {
       try { value = withContext(Dispatchers.IO) { review.preview(bounds,selection) } }
+      catch (e: CancellationException) { throw e }
       catch (e: Exception) { error = e.localizedMessage ?: "Cannot preview selection." }
     }.value
   }
@@ -125,7 +128,7 @@ private fun ReviewSelection(review: TripReview, bounds: TripExtent, trip: DriveT
   }, enabled = !saving) { Text("Exclude saved home area") }
   if (center != null) {
     Text(String.format(LocalConfiguration.current.locales[0],"Excluded area · %.4f, %.4f",center.lat,center.lon) + " · $radius m")
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
       listOf(100,300,1000).forEach { meters ->
         FilterChip(radius == meters, { radius = meters }, { Text("$meters m") }, enabled = !saving)
       }
@@ -137,7 +140,7 @@ private fun ReviewSelection(review: TripReview, bounds: TripExtent, trip: DriveT
     RangeSlider(value = draft,onValueChange = { draft = it },onValueChangeFinished = {
       left = draft.start; right = draft.endInclusive
     }, enabled = !saving)
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
       FilterChip(!excludeTime,{ excludeTime = false },{ Text("Keep interval") },enabled = !saving)
       FilterChip(excludeTime,{ excludeTime = true },{ Text("Exclude interval") },enabled = !saving)
     }
@@ -156,6 +159,7 @@ private fun ReviewSelection(review: TripReview, bounds: TripExtent, trip: DriveT
       saving = true
       scope.launch {
         try { openCopy(withContext(Dispatchers.IO) { review.saveCopy(selection) }) }
+        catch (e: CancellationException) { throw e }
         catch (e: Exception) { error = e.localizedMessage ?: "Could not save copy." }
         finally { saving = false }
       }

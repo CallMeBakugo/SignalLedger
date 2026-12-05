@@ -27,6 +27,7 @@ internal class DriveStore private constructor(context: Context) : SQLiteOpenHelp
       instance ?: DriveStore(context.applicationContext).also { instance = it }
     }
   }
+  private val appVersion = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
   private val prefs = context.getSharedPreferences("drive_zone", Context.MODE_PRIVATE)
   val health = MutableStateFlow(DriveHealth())
   val changes = MutableStateFlow(0L)
@@ -122,7 +123,7 @@ internal class DriveStore private constructor(context: Context) : SQLiteOpenHelp
   fun export(id: Long, out: OutputStream) {
     check(active != id)
     val w = out.bufferedWriter(Charsets.UTF_8)
-    val metadata = listOf("WigleWifi-1.6","appRelease=SignalLedger-0.6.1","model="+Build.MODEL,"release="+Build.VERSION.RELEASE,
+    val metadata = listOf("WigleWifi-1.6","appRelease=SignalLedger-$appVersion","model="+Build.MODEL,"release="+Build.VERSION.RELEASE,
       "device="+Build.DEVICE,"display="+Build.DISPLAY,"board="+Build.BOARD,"brand="+Build.BRAND,"star=Sol","body=3","subBody=0")
     w.write(DriveFormat.csv(metadata)+"\r\n"+DriveFormat.columns+"\r\n")
     readableDatabase.rawQuery("SELECT row FROM sight WHERE trip=? ORDER BY tick,mac",arrayOf(id.toString())).use {

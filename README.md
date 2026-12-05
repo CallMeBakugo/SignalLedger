@@ -64,7 +64,7 @@ Open **Wardriving** on the dashboard. To exclude home, tap **Set home exclusion*
 
 The recorder pairs each observed BSSID with a location fix no more than five seconds from the scan. It rejects stale observations, fixes with more than 50 metres of reported uncertainty and duplicate observations from Android's cache. The exclusion check accounts for fix accuracy and a margin for movement. Android's scan throttling and indoor GPS reception can leave gaps.
 
-While recording, **Recording health** shows scan age, location accuracy, time since the last save and counts of discarded observations. The ongoing notification shows elapsed time since the last save.
+While recording, **Recording health** shows scan age, location accuracy, time since the last save and counts of discarded observations. The ongoing notification shows elapsed time since the last save. Tap it to reopen Wardriving, or use **Stop trip** to finish recording.
 
 Open **Review & share** on a completed trip. The offline map plots the phone’s observation locations and shows how many observations and unique access points are selected. Keep or exclude a time interval, or tap to exclude observations around a point. Tap **Save reviewed copy** to keep a selection with its own export and upload receipts. The original stays available.
 

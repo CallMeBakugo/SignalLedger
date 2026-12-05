@@ -9,24 +9,18 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
-import dev.thomasbuilds.spectre.R
 
 @Composable
 fun PermissionsScreen(onContinue: () -> Unit) {
@@ -44,25 +38,18 @@ fun PermissionsScreen(onContinue: () -> Unit) {
           .padding(24.dp),
       horizontalAlignment = Alignment.Start
     ) {
-      Row(
-        modifier = Modifier.offset(x = (-32).dp),
+      Row(horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
-        Icon(
-          imageVector = ImageVector.vectorResource(R.drawable.ic_launcher_foreground),
-          contentDescription = null,
-          tint = MaterialTheme.colorScheme.onSurface,
-          modifier = Modifier.size(96.dp)
-        )
+        BrandMark(48.dp)
         Text(
           "Signal Ledger",
           style = MaterialTheme.typography.displaySmall,
-          color = MaterialTheme.colorScheme.onSurface,
-          modifier = Modifier.offset(x = (-18).dp)
+          color = MaterialTheme.colorScheme.onSurface
         )
       }
       Text(
-        "Radio frequency scanner with recon and offensive capabilities",
+        "Choose which signals to survey on this phone.",
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant
       )
@@ -84,7 +71,7 @@ fun PermissionsScreen(onContinue: () -> Unit) {
       )
       Row(
         title = "Bluetooth scan",
-        desc = "Discover BLE advertising devices nearby."
+        desc = "Find nearby Bluetooth devices, inspect a peripheral you select, or broadcast a test beacon."
       )
       Row(
         title = "Notifications",

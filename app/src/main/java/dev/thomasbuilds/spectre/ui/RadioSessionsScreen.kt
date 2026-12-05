@@ -77,7 +77,7 @@ internal fun RadioSessionsScreen(live: RadioSummary, back: () -> Unit) {
           Column(Modifier.padding(12.dp)) {
             Text(s.name, style = MaterialTheme.typography.titleSmall)
             Text(DateFormat.getDateTimeInstance().format(Date(s.time)) + " · ${s.summary.reports} reports")
-            Row {
+            FlowRow {
               TextButton({ baselineId = s.id; if (compareId == s.id) compareId = null }) {
                 Text(if (baselineId == s.id) "Baseline ✓" else "Use as baseline")
               }

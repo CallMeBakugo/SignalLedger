@@ -5,7 +5,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,11 +41,11 @@ fun SignalCard(
     if (selected) {
       BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
     } else {
-      BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+      BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     }
   Card(
     onClick = onClick,
-    modifier = modifier.height(132.dp),
+    modifier = modifier.heightIn(min = 112.dp),
     shape = RoundedCornerShape(14.dp),
     border = border,
     colors =
@@ -56,7 +57,7 @@ fun SignalCard(
       modifier =
         Modifier
           .padding(14.dp)
-          .fillMaxSize()
+          .fillMaxWidth()
     ) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(
@@ -72,7 +73,7 @@ fun SignalCard(
           color = MaterialTheme.colorScheme.onSurface
         )
       }
-      Spacer(Modifier.weight(1f))
+      Spacer(Modifier.height(12.dp))
       val statusMessage = status.message
       when {
         statusMessage != null -> {

@@ -187,7 +187,7 @@ fun LazyListScope.detailListSection(
         DetailCardHeader(source, state, holder, summary)
       }
       when {
-        visible.isEmpty() -> {
+        visible.isEmpty() && ordered.isEmpty() -> {
           item(key = "detail-bottom", contentType = "detailBottom") { DetailCardBottomText("Nothing detected") }
         }
 

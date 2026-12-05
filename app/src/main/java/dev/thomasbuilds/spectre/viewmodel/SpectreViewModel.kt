@@ -1,6 +1,8 @@
 package dev.thomasbuilds.spectre.viewmodel
 
+import android.Manifest
 import android.app.Application
+import dev.thomasbuilds.spectre.hasPermission
 import dev.thomasbuilds.spectre.analysis.TrafficSnapshot
 import android.bluetooth.BluetoothDevice
 import android.content.BroadcastReceiver
@@ -64,6 +66,8 @@ class SpectreViewModel(
     }.distinctUntilChanged()
       .stateIn(viewModelScope, SharingStarted.Eagerly, lm.isLocationEnabled)
 
+  private val preciseLocation = MutableStateFlow(application.hasPermission(Manifest.permission.ACCESS_FINE_LOCATION))
+
   private val locationOffState =
     ScanState(
       cellularStatus = ScannerStatus.LOCATION_OFF,
@@ -76,12 +80,23 @@ class SpectreViewModel(
       gnssReady = false
     )
 
+  private val permissionMissingState = ScanState.Loading.copy(
+    cellularStatus = ScannerStatus.NO_PERMISSION,
+    wifiStatus = ScannerStatus.NO_PERMISSION,
+    bluetoothStatus = ScannerStatus.NO_PERMISSION,
+    gnssStatus = ScannerStatus.NO_PERMISSION
+  )
+
   private val serviceState: Flow<ScanState> =
     boundService.flatMapLatest { it?.state ?: flowOf(ScanState.Loading) }
 
   val state: StateFlow<ScanState> =
-    combine(locationEnabled, serviceState) { locOn, srvState ->
-      if (locOn) srvState else locationOffState
+    combine(locationEnabled, preciseLocation, serviceState) { locOn, permitted, srvState ->
+      when {
+        !locOn -> locationOffState
+        !permitted -> permissionMissingState
+        else -> srvState
+      }
     }.stateIn(
       scope = viewModelScope,
       started = SharingStarted.WhileSubscribed(5_000),
@@ -146,7 +161,8 @@ class SpectreViewModel(
   fun ensureServiceRunning() {
     val ctx = getApplication<Application>()
     val intent = Intent(ctx, RFMonitorService::class.java)
-    if (lm.isLocationEnabled) runCatching { ctx.startForegroundService(intent) }
+    preciseLocation.value = ctx.hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+    if (lm.isLocationEnabled && preciseLocation.value) runCatching { ctx.startForegroundService(intent) }
     if (!isBound) {
       isBound = ctx.bindService(intent, connection, Context.BIND_AUTO_CREATE)
     }

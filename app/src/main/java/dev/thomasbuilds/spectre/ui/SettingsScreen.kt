@@ -1,5 +1,7 @@
 package dev.thomasbuilds.spectre.ui
 
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -216,11 +218,12 @@ private fun ChoiceRow(
     modifier =
       Modifier
         .fillMaxWidth()
-        .clickable(onClick = onClick)
+        .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
+        .heightIn(min = 48.dp)
         .padding(horizontal = 16.dp, vertical = 10.dp),
     verticalAlignment = Alignment.CenterVertically
   ) {
-    RadioButton(selected = selected, onClick = onClick)
+    RadioButton(selected = selected, onClick = null)
     Spacer(Modifier.size(8.dp))
     Text(
       label,

@@ -31,7 +31,7 @@ internal fun NetworkDiagnosticsPanel(initialTarget: String, lan: LanConnection?,
     running = true
     onBusy(true)
     resultTitle = title
-    result = "$title…"
+    result = ""
     scope.launch {
       try {
         val network = route ?: error("No active connection.")
@@ -46,7 +46,7 @@ internal fun NetworkDiagnosticsPanel(initialTarget: String, lan: LanConnection?,
     Text("Connection diagnostics", style = MaterialTheme.typography.titleMedium)
     OutlinedTextField(target, { target = it }, label = { Text("Hostname or IP address") },
       singleLine = true, enabled = enabled && !running, modifier = Modifier.fillMaxWidth())
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       OutlinedButton(onClick = { run("Ping") { NetworkDiagnostics.ping(it, target) } },
         enabled = enabled && !running && target.isNotBlank()) { Text("Ping") }
       OutlinedButton(onClick = { run("DNS lookup") { NetworkDiagnostics.lookup(it, target) } },
@@ -58,6 +58,7 @@ internal fun NetworkDiagnosticsPanel(initialTarget: String, lan: LanConnection?,
       OutlinedButton(onClick = { run("Service check") { NetworkDiagnostics.checkPort(it, target, port) } },
         enabled = enabled && !running && target.isNotBlank() && port.toIntOrNull() in 1..65535) { Text("Check port") }
     }
+    if (running) Text("$resultTitle…", style = MaterialTheme.typography.bodyMedium)
     if (result.isNotBlank() && resultTitle !in setOf("Speed test", "Wake-on-LAN")) Text(result, style = MaterialTheme.typography.bodyMedium)
     HorizontalDivider()
     Text("Speed test contacts Cloudflare over your current connection and transfers 5 MiB of test data.",

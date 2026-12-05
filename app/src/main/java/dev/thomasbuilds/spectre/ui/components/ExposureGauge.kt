@@ -6,9 +6,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -31,7 +32,8 @@ import dev.thomasbuilds.spectre.ui.theme.SpectreYellow
 @Composable
 fun ExposureGauge(
   totalDbm: Float,
-  complete: Boolean
+  complete: Boolean,
+  pendingLabel: String
 ) {
   val animatedDbm by animateFloatAsState(
     targetValue = if (complete) totalDbm else ExposureCalculator.LOWER_DBM.toFloat(),
@@ -84,28 +86,29 @@ fun ExposureGauge(
       Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
           text = "$dbmInt",
-          style = MaterialTheme.typography.displayLarge,
-          color = animatedColor
+          style = if (LocalDensity.current.fontScale > 1.4f) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.displayLarge,
+          color = MaterialTheme.colorScheme.onSurface
         )
         Text(
           text = "dBm",
           style = MaterialTheme.typography.titleMedium,
-          color = animatedColor
+          color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+          text = "RF exposure",
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          textAlign = TextAlign.Center
         )
       }
-      Text(
-        text = "RF exposure",
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.align(Alignment.Center).offset(y = 84.dp)
-      )
     } else {
-      Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        val skeletonAlpha = rememberSkeletonAlpha()
-        SkeletonBar(width = 96.dp, height = 56.dp, alpha = skeletonAlpha, cornerRadius = 8.dp)
-        Spacer(Modifier.height(6.dp))
-        SkeletonBar(width = 48.dp, height = 18.dp, alpha = skeletonAlpha)
-      }
+      Text(
+        pendingLabel,
+        modifier = Modifier.widthIn(max = 150.dp),
+        textAlign = TextAlign.Center,
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+      )
     }
   }
 }

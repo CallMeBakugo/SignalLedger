@@ -4,6 +4,7 @@ import android.bluetooth.BluetoothDevice
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -54,8 +55,9 @@ internal fun BluetoothExpandable(
 ) {
   val context = LocalContext.current
   val inspector = remember { GattInspector(context) }
-  var inspection by remember(device.mac) { mutableStateOf<GattInspection>(GattInspection.Idle) }
-  var writeTarget by remember(device.mac) { mutableStateOf<Pair<String, GattCharacteristicInfo>?>(null) }
+  var inspection by remember(device.mac, expanded) { mutableStateOf<GattInspection>(GattInspection.Idle) }
+  var connected by remember(device.mac, expanded) { mutableStateOf(false) }
+  var writeTarget by remember(device.mac, expanded) { mutableStateOf<Pair<String, GattCharacteristicInfo>?>(null) }
 
   DisposableEffect(device.mac, expanded) {
     onDispose { inspector.cancel() }
@@ -83,11 +85,18 @@ internal fun BluetoothExpandable(
     footer = {
       if (device.isConnectable || inspection !is GattInspection.Idle) {
         Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           OutlinedButton(
             onClick = {
               inspection = GattInspection.Connecting
-              inspector.inspect(device.mac, resolveBleDevice(device.mac)) { inspection = it }
+              connected = false
+              inspector.inspect(device.mac, resolveBleDevice(device.mac), onLinkClosed = {
+                connected = false
+                writeTarget = null
+              }) { state ->
+                inspection = state
+                connected = state is GattInspection.Done
+              }
             },
             enabled =
               inspection !is GattInspection.Connecting &&
@@ -118,7 +127,6 @@ internal fun BluetoothExpandable(
               }
             )
           }
-          Spacer(Modifier.width(8.dp))
           when (val s = inspection) {
             is GattInspection.Failed -> {
               Text(
@@ -134,7 +142,7 @@ internal fun BluetoothExpandable(
                   svc.characteristics.count { it.readValue != null }
                 }
               Text(
-                "${s.services.size} services · $readCount values",
+                "${s.services.size} services · $readCount values" + if (connected) "" else " · Disconnected",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
               )
@@ -155,7 +163,7 @@ internal fun BluetoothExpandable(
                       Toast.LENGTH_SHORT
                     ).show()
                 },
-                modifier = Modifier.size(32.dp)
+                modifier = Modifier.size(48.dp)
               ) {
                 Icon(
                   imageVector = Icons.Rounded.ContentCopy,
@@ -177,7 +185,7 @@ internal fun BluetoothExpandable(
         val done = inspection as? GattInspection.Done
         if (done != null) {
           Spacer(Modifier.height(6.dp))
-          GattServicesView(done.services, onWrite = { svc, ch -> writeTarget = svc to ch })
+          GattServicesView(done.services, connected, onWrite = { svc, ch -> writeTarget = svc to ch })
         }
       }
     }
@@ -256,6 +264,7 @@ private fun formatGattInspection(
 @Composable
 private fun GattServicesView(
   services: List<GattServiceInfo>,
+  connected: Boolean,
   onWrite: (String, GattCharacteristicInfo) -> Unit
 ) {
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -305,6 +314,7 @@ private fun GattServicesView(
             if (ch.properties.any { it == "write" || it == "write-no-resp" }) {
               TextButton(
                 onClick = { onWrite(service.uuid, ch) },
+                enabled = connected,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
               ) {
                 Text("Write")
@@ -341,6 +351,7 @@ private fun GattWriteDialog(
         )
         FilterChip(
           selected = withResponse,
+          enabled = "write" in characteristic.properties && "write-no-resp" in characteristic.properties,
           onClick = { withResponse = !withResponse },
           label = { Text(if (withResponse) "With response" else "No response") },
           colors = filterChipColors(),

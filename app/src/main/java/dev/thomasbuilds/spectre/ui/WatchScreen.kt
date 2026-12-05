@@ -49,7 +49,7 @@ internal fun WatchScreen(vm: SpectreViewModel, back: () -> Unit) {
       item {
         if (watch.active && radio.bluetoothStatus != dev.thomasbuilds.spectre.model.ScannerStatus.OK)
           Text("Scanning paused. Check Bluetooth, Location and Nearby devices access.")
-        if (watch.patterns) Text(if (watch.recentFix) "Recent location fix available for travel checks."
+        if (watch.active && watch.patterns) Text(if (watch.recentFix) "Recent location fix available for travel checks."
           else "Waiting for an accurate location fix. Duration and return checks can still run.")
         Button(onClick = {
           if (watch.active) {

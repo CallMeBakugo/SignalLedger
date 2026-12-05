@@ -27,7 +27,8 @@ import java.util.Date
 internal fun DriveScreen(vm: SpectreViewModel, back: () -> Unit) {
   val store = vm.driveStore
   val revision by store.changes.collectAsStateWithLifecycle()
-  val trips by produceState(emptyList<DriveTrip>(),revision) { value = withContext(Dispatchers.IO) { store.trips() } }
+  val loadedTrips by produceState<List<DriveTrip>?>(null,revision) { value = withContext(Dispatchers.IO) { store.trips() } }
+  val trips = loadedTrips.orEmpty()
   val recorder by store.message.collectAsStateWithLifecycle()
   val feedback by vm.driveFeedback.collectAsStateWithLifecycle()
   val active = remember(revision) { store.active }
@@ -55,6 +56,10 @@ internal fun DriveScreen(vm: SpectreViewModel, back: () -> Unit) {
       TripReviewScreen(store, trip, feedback, { reviewing = null }, { reviewing = it },
         { exportId = trip.id; picker.launch("Signal-Ledger-trip-${trip.id}.csv") },
         { upload = trip to it })
+    } else Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+      BackTopBar("Trip review", { reviewing = null })
+      Text(if (loadedTrips == null) "Loading trip…" else "This trip is unavailable.",
+        Modifier.padding(16.dp))
     }
   } else Column(Modifier.fillMaxSize().safeDrawingPadding()) {
     BackTopBar("Wardriving",back)
@@ -73,7 +78,7 @@ internal fun DriveScreen(vm: SpectreViewModel, back: () -> Unit) {
         if (feedback.isNotBlank()) Text(feedback)
       }
       item { Text("Saved trips",style = MaterialTheme.typography.titleLarge) }
-      if (trips.isEmpty()) item { Text("No trips recorded.") }
+      if (trips.isEmpty()) item { Text(if (loadedTrips == null) "Loading trips…" else "No trips recorded.") }
       items(trips,key = { it.id }) { t ->
         Card(Modifier.fillMaxWidth()) {
           Column(Modifier.padding(12.dp)) {
@@ -81,7 +86,7 @@ internal fun DriveScreen(vm: SpectreViewModel, back: () -> Unit) {
             Text("${t.rows} Wi-Fi observations")
             t.source?.let { Text("Reviewed copy of trip $it") }
             if (active != t.id) {
-              Row {
+              FlowRow {
                 TextButton(onClick = { reviewing = t.id }, enabled = t.rows > 0) { Text("Review & share") }
                 TextButton(onClick = { remove = t },enabled = t.wigle != "Sending" && t.wardrift != "Sending") { Text("Delete") }
               }

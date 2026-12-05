@@ -12,8 +12,8 @@ android {
     testInstrumentationRunner = "dev.thomasbuilds.spectre.drive.DriveIntegrationTest"
     minSdk = 31
     targetSdk = 37
-    versionCode = 8
-    versionName = "0.7.0"
+    versionCode = 9
+    versionName = "0.7.1"
     proguardFiles(
       getDefaultProguardFile("proguard-android-optimize.txt"),
       "proguard-rules.pro"
