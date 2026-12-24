@@ -5,7 +5,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -14,10 +13,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.graphics.luminance
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -68,22 +66,6 @@ class MainActivity : ComponentActivity() {
       }
     }
 
-  private val requiredPermissions: Array<String> =
-    buildList {
-      add(Manifest.permission.READ_PHONE_STATE)
-      add(Manifest.permission.ACCESS_FINE_LOCATION)
-      add(Manifest.permission.ACCESS_COARSE_LOCATION)
-      add(Manifest.permission.BLUETOOTH_SCAN)
-      add(Manifest.permission.BLUETOOTH_CONNECT)
-      add(Manifest.permission.BLUETOOTH_ADVERTISE)
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        add(Manifest.permission.POST_NOTIFICATIONS)
-      }
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
-        add(Manifest.permission.ACCESS_LOCAL_NETWORK)
-      }
-    }.toTypedArray()
-
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
@@ -116,7 +98,9 @@ class MainActivity : ComponentActivity() {
           enableEdgeToEdge(statusBarStyle = status, navigationBarStyle = navigation)
           onDispose { }
         }
-        var permissionsRequested by rememberSaveable { mutableStateOf(hasEssentialPermissions()) }
+        var onboarded by rememberSaveable {
+          mutableStateOf(hasEssentialPermissions() || getPreferences(MODE_PRIVATE).getBoolean("onboarded", false))
+        }
         var screen by rememberSaveable { mutableStateOf(Screen.DASHBOARD) }
 
         var glassesRequest by rememberSaveable { mutableIntStateOf(0) }
@@ -131,16 +115,9 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(openDrive) { if (openDrive) { screen = Screen.DRIVE; openDrive = false } }
         LaunchedEffect(openWatch) { if (openWatch) { screen = Screen.WATCH; openWatch = false } }
 
-        val launcher =
-          rememberLauncherForActivityResult(
-            ActivityResultContracts.RequestMultiplePermissions()
-          ) {
-            permissionsRequested = true
-          }
-
         val lifecycle = LocalLifecycleOwner.current.lifecycle
-        LaunchedEffect(permissionsRequested) {
-          if (!permissionsRequested) return@LaunchedEffect
+        LaunchedEffect(onboarded) {
+          if (!onboarded) return@LaunchedEffect
           lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             viewModel.locationEnabled.collect {
               viewModel.ensureServiceRunning()
@@ -148,15 +125,16 @@ class MainActivity : ComponentActivity() {
           }
         }
 
-        BackHandler(enabled = permissionsRequested && screen != Screen.DASHBOARD) {
+        BackHandler(enabled = onboarded && screen != Screen.DASHBOARD) {
           screen = if (screen == Screen.HELP) Screen.SETTINGS else Screen.DASHBOARD
         }
 
         when {
-          !permissionsRequested -> {
-            PermissionsScreen(
-              onContinue = { launcher.launch(requiredPermissions) }
-            )
+          !onboarded -> {
+            PermissionsScreen {
+              getPreferences(MODE_PRIVATE).edit { putBoolean("onboarded", true) }
+              onboarded = true
+            }
           }
 
           screen == Screen.SETTINGS -> {

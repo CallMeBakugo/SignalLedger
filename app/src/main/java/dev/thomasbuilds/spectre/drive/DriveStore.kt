@@ -8,7 +8,6 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.location.Location
 import android.net.wifi.ScanResult
-import android.os.Build
 import android.os.SystemClock
 import dev.thomasbuilds.spectre.scanner.wifi.WifiChannels
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -123,8 +122,8 @@ internal class DriveStore private constructor(context: Context) : SQLiteOpenHelp
   fun export(id: Long, out: OutputStream) {
     check(active != id)
     val w = out.bufferedWriter(Charsets.UTF_8)
-    val metadata = listOf("WigleWifi-1.6","appRelease=SignalLedger-$appVersion","model="+Build.MODEL,"release="+Build.VERSION.RELEASE,
-      "device="+Build.DEVICE,"display="+Build.DISPLAY,"board="+Build.BOARD,"brand="+Build.BRAND,"star=Sol","body=3","subBody=0")
+    val metadata = listOf("WigleWifi-1.6","appRelease=SignalLedger-$appVersion","model=unknown","release=unknown",
+      "device=unknown","display=unknown","board=unknown","brand=unknown","star=Sol","body=3","subBody=0")
     w.write(DriveFormat.csv(metadata)+"\r\n"+DriveFormat.columns+"\r\n")
     readableDatabase.rawQuery("SELECT row FROM sight WHERE trip=? ORDER BY tick,mac",arrayOf(id.toString())).use {
       check(it.moveToFirst()) { "Trip has no observations." }

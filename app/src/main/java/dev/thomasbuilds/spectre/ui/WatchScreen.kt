@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.thomasbuilds.spectre.rememberNotificationPermission
 import dev.thomasbuilds.spectre.viewmodel.SpectreViewModel
 import java.text.DateFormat
 import java.util.Date
@@ -31,6 +32,10 @@ internal fun WatchScreen(vm: SpectreViewModel, back: () -> Unit) {
   var patterns by rememberSaveable { mutableStateOf(choices.getBoolean("patterns", true)) }
   var error by rememberSaveable { mutableStateOf(false) }
   var clear by rememberSaveable { mutableStateOf(false) }
+  val startWatch = rememberNotificationPermission { granted ->
+    error = !granted || !vm.setWatch(glasses, patterns)
+    if (!error) choices.edit { putBoolean("glasses", glasses).putBoolean("patterns", patterns) }
+  }
   Column(Modifier.fillMaxSize().safeDrawingPadding()) {
     BackTopBar("Background watch", back)
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -57,8 +62,7 @@ internal fun WatchScreen(vm: SpectreViewModel, back: () -> Unit) {
             patterns = watch.patterns
             error = !vm.setWatch(false, false)
           } else {
-            error = !vm.setWatch(glasses, patterns)
-            if (!error) choices.edit { putBoolean("glasses", glasses).putBoolean("patterns", patterns) }
+            startWatch()
           }
         }, enabled = watch.active || glasses || patterns) { Text(if (watch.active) "Stop watch" else "Start watch") }
         if (error) {

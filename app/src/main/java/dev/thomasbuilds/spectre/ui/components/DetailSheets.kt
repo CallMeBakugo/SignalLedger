@@ -1,5 +1,6 @@
 package dev.thomasbuilds.spectre.ui.components
 
+import android.Manifest
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import dev.thomasbuilds.spectre.model.BleAddressType
 import dev.thomasbuilds.spectre.model.WifiBand
 import dev.thomasbuilds.spectre.model.WifiSecurity
+import dev.thomasbuilds.spectre.rememberFeaturePermission
 import dev.thomasbuilds.spectre.scanner.ble.BleAdvertiser
 import dev.thomasbuilds.spectre.ui.SignalSource
 import java.util.UUID
@@ -152,6 +154,17 @@ private fun BleAdvertiseSheet(
       minor.toIntOrNull() != null &&
       power.toIntOrNull() != null
 
+  val broadcast = rememberFeaturePermission(Manifest.permission.BLUETOOTH_ADVERTISE) { granted ->
+    if (!granted) {
+      status = "Nearby devices permission is required to broadcast."
+    } else if (valid) {
+      advertiser.startIBeacon(parsedUuid, major.toInt(), minor.toInt(), power.toInt()) { ok, msg ->
+        advertising = ok
+        status = msg
+      }
+    }
+  }
+
   ModalBottomSheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
@@ -214,15 +227,7 @@ private fun BleAdvertiseSheet(
                 advertising = false
                 status = "Stopped"
               } else {
-                advertiser.startIBeacon(
-                  parsedUuid!!,
-                  major.toInt(),
-                  minor.toInt(),
-                  power.toInt()
-                ) { ok, msg ->
-                  advertising = ok
-                  status = msg
-                }
+                broadcast()
               }
             },
             enabled = advertising || valid

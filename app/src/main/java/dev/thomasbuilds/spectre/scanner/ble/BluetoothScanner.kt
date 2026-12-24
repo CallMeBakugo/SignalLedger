@@ -117,9 +117,11 @@ class BluetoothScanner(
   private val deviceCache = ConcurrentHashMap<String, DeviceState>()
   private val signalCache = ConcurrentHashMap<String, CachedSignal>()
 
+  private val scanStarts = ArrayDeque<Long>()
+
   @Volatile private var scanning = false
 
-  @Volatile private var stopped = false
+  @Volatile private var stopped = true
 
   @Volatile private var lastResultMs: Long = 0L
 
@@ -377,6 +379,7 @@ class BluetoothScanner(
 
   @OptIn(FlowPreview::class)
   fun start(scope: CoroutineScope) {
+    stopped = false
     startScan()
     if (publishJob?.isActive != true) {
       publishJob =
@@ -411,6 +414,11 @@ class BluetoothScanner(
     val a = adapter ?: return
     if (!a.isEnabled) return
     val scanner = a.bluetoothLeScanner ?: return
+    // Rapid foreground changes can hit Android's five-start limit without an
+    // onScanFailed callback. Leave scanning false so the watchdog retries.
+    val now = SystemClock.elapsedRealtime()
+    while (scanStarts.isNotEmpty() && now - scanStarts.first() > 30_000L) scanStarts.removeFirst()
+    if (scanStarts.size >= 5) return
     val settings =
       ScanSettings
         .Builder()
@@ -429,6 +437,7 @@ class BluetoothScanner(
       scanner.startScan(if (backgroundWatch) watchFilters() else null, settings, callback)
       scanning = true
       scanStartedMs = SystemClock.elapsedRealtime()
+      scanStarts.addLast(scanStartedMs)
       lastResultMs = scanStartedMs
     } catch (e: SecurityException) {
       Log.w(TAG, "startScan denied: ${e.message}")
@@ -441,6 +450,7 @@ class BluetoothScanner(
   @SuppressLint("MissingPermission")
   fun stop() {
     stopped = true
+    journal.interrupt(SystemClock.elapsedRealtime())
     if (!scanning) return
     try {
       adapter?.bluetoothLeScanner?.stopScan(callback)
@@ -519,6 +529,7 @@ class BluetoothScanner(
     scanProblem.value = when {
       status != ScannerStatus.OK -> "Scanning paused. Check Bluetooth, Location and permissions."
       lastFailure != null -> "Android interrupted the Bluetooth scan. Retrying."
+      !scanning && !stopped -> "Waiting to restart the Bluetooth scan."
       else -> null
     }
     if (backgroundWatch) {

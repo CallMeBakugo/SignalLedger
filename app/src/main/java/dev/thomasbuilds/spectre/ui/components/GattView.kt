@@ -155,7 +155,7 @@ internal fun BluetoothExpandable(
                       services = s.services,
                       advertisementHex = device.advertisementHex
                     )
-                  copyToClipboard(context, "GATT inspection", text)
+                  copyToClipboard(context, gattClip(text))
                   Toast
                     .makeText(
                       context,

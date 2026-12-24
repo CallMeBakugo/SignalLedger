@@ -48,6 +48,25 @@ class GnssScanner(
   @Volatile private var syncedNoDriftEpochs = 0
 
   @Volatile private var registered = false
+  private var surveyEnabled = true
+
+  // A background trip needs GPS fixes only.
+  @Synchronized
+  @SuppressLint("MissingPermission")
+  internal fun setSurveyEnabled(enabled: Boolean) {
+    if (surveyEnabled == enabled) return
+    surveyEnabled = enabled
+    if (!registered) return
+    lm?.runCatching {
+      if (enabled) {
+        registerGnssStatusCallback(callbackExecutor, callback)
+        registerGnssMeasurementsCallback(callbackExecutor, measurementsCallback)
+      } else {
+        unregisterGnssStatusCallback(callback)
+        unregisterGnssMeasurementsCallback(measurementsCallback)
+      }
+    }
+  }
 
   @Volatile private var stopped = false
 
@@ -243,8 +262,10 @@ class GnssScanner(
             .build()
         if (lastLocation == null) lastLocation = getLastKnownLocation(LocationManager.FUSED_PROVIDER)
         requestLocationUpdates(LocationManager.GPS_PROVIDER, request, callbackExecutor, locationListener)
-        registerGnssStatusCallback(callbackExecutor, callback)
-        registerGnssMeasurementsCallback(callbackExecutor, measurementsCallback)
+        if (surveyEnabled) {
+          registerGnssStatusCallback(callbackExecutor, callback)
+          registerGnssMeasurementsCallback(callbackExecutor, measurementsCallback)
+        }
       }?.onSuccess { registered = true }
       ?.onFailure { Log.w(TAG, "Failed to engage GPS", it) }
   }
@@ -253,11 +274,10 @@ class GnssScanner(
   @Synchronized
   fun stop() {
     stopped = true
-    lm?.runCatching {
-      unregisterGnssStatusCallback(callback)
-      unregisterGnssMeasurementsCallback(measurementsCallback)
-      removeUpdates(locationListener)
-    }
+    // Detach GNSS callbacks before stopping GPS, which itself emits a status event.
+    lm?.runCatching { unregisterGnssStatusCallback(callback) }
+    lm?.runCatching { unregisterGnssMeasurementsCallback(measurementsCallback) }
+    lm?.runCatching { removeUpdates(locationListener) }
     rangeRates.clear()
     driftSeen = false
     syncedNoDriftEpochs = 0

@@ -6,9 +6,11 @@ import android.location.Location
 import android.net.wifi.ScanResult
 import android.os.Bundle
 import android.os.SystemClock
+import dev.thomasbuilds.spectre.ui.components.gattClip
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.UUID
 
 /** Exercises Android SQLite, receipts and wire formats using a disposable synthetic trip. */
 class DriveIntegrationTest : Instrumentation() {
@@ -20,6 +22,8 @@ class DriveIntegrationTest : Instrumentation() {
   }
   @Suppress("DEPRECATION")
   private fun verify() {
+    val clip = gattClip("fixture")
+    check(clip.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true)
     val store = DriveStore.get(targetContext)
     val oldZone = store.zone()
     check(store.active == null)
@@ -49,14 +53,15 @@ class DriveIntegrationTest : Instrumentation() {
       verifyReview(store,id)
       val csv = ByteArrayOutputStream().also { store.export(id,it) }.toString("UTF-8")
       val version = targetContext.packageManager.getPackageInfo(targetContext.packageName, 0).versionName
-      check(csv.lineSequence().first().split(',').contains("appRelease=SignalLedger-$version"))
+      check(csv.lineSequence().first() == "WigleWifi-1.6,appRelease=SignalLedger-$version," +
+        "model=unknown,release=unknown,device=unknown,display=unknown,board=unknown,brand=unknown,star=Sol,body=3,subBody=0")
       check(csv.contains("\"Fixture, \"\"Lab\"\"\"") && csv.contains(",0.0,0.1,") && csv.lines()[1]==DriveFormat.columns)
       for (site in UploadSite.entries) {
         val wigle = site==UploadSite.WIGLE
         val conn = FixtureConnection(if(wigle) """{"success":true}""" else """{"accepted":true}""")
         store.claim(id,site)
         check(runCatching { store.claim(id,site) }.isFailure)
-        val status = DriveUpload.send(site,"trip.csv","user","fixture",{store.export(id,it)}) { url ->
+        val status = DriveUpload.send(site,"user","fixture",{store.export(id,it)}) { url ->
           check(url.host == if (wigle) "api.wigle.net" else "wardrift.net")
           conn
         }
@@ -67,7 +72,7 @@ class DriveIntegrationTest : Instrumentation() {
         store.finish(id,site,status)
         check(runCatching { store.claim(id,site) }.isFailure)
       }
-      val rejected = DriveUpload.send(UploadSite.WARDRIFT,"trip.csv","","fixture",{store.export(id,it)}) { FixtureConnection("""{"accepted":false}""") }
+      val rejected = DriveUpload.send(UploadSite.WARDRIFT,"","fixture",{store.export(id,it)}) { FixtureConnection("""{"accepted":false}""") }
       check(rejected!="Accepted")
     } finally {
       store.stop()
@@ -93,10 +98,21 @@ class DriveIntegrationTest : Instrumentation() {
       check(trip.source == id && trip.rows == 1 && trip.wigle == "Ready")
       val csv = ByteArrayOutputStream().also { store.export(copy,it) }.toString("UTF-8")
       check(csv.contains("Fixture,") && !csv.contains("Excluded fixture") && !csv.contains(",0.0,0.2,"))
+      val filenames = mutableSetOf<String>()
       for (site in UploadSite.entries) {
         val conn = FixtureConnection(if (site == UploadSite.WIGLE) """{"success":true}""" else """{"accepted":true}""")
-        check(DriveUpload.send(site,"review.csv","user","fixture",{ store.export(copy,it) }) { conn } == "Accepted")
-        check(csv in conn.sent.toString("UTF-8") && "Excluded fixture" !in conn.sent.toString("UTF-8"))
+        check(DriveUpload.send(site,"user","fixture",{ store.export(copy,it) }) { conn } == "Accepted")
+        val body = conn.sent.toString("UTF-8")
+        check(csv in body && "Excluded fixture" !in body)
+        val filename = if (site == UploadSite.WIGLE) {
+          body.substringAfter("filename=\"").substringBefore('"')
+        } else {
+          conn.getRequestProperty("X-File-Name")
+        }
+        val basename = filename.removeSuffix(".csv")
+        val uuid = UUID.fromString(basename)
+        check(uuid.version() == 4 && filename == "$uuid.csv" && filenames.add(filename))
+        check(trip.time.toString() !in filename && copy.toString() !in basename.split('-'))
       }
       check(store.trips().single { it.id == id }.rows == 2)
     } finally { store.delete(copy) }
