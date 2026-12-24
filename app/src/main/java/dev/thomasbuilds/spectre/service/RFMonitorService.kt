@@ -68,7 +68,7 @@ class RFMonitorService : Service() {
   internal fun toggleDrive(start: Boolean) {
     if (start) {
       check(startedForeground && wifiScanner.status() == dev.thomasbuilds.spectre.model.ScannerStatus.OK &&
-        notifications.areNotificationsEnabled()) { "Enable Wi-Fi, precise location and notifications, then try again." }
+        canNotifyMonitoring(watching = false)) { "Enable Wi-Fi, precise location, and RF environment monitor notifications, then try again." }
       drives.start()
     } else drives.stop()
     watch.setTrip(drives.active)
@@ -86,8 +86,20 @@ class RFMonitorService : Service() {
 
   private fun canWatch(): Boolean =
     startedForeground && bluetoothScanner.status() == dev.thomasbuilds.spectre.model.ScannerStatus.OK &&
-      notifications.areNotificationsEnabled() &&
-      notifications.getNotificationChannel(WATCH_CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
+      canNotifyMonitoring(watching = true)
+
+  private fun canNotifyMonitoring(watching: Boolean) =
+    monitoringAllowed(notifications.areNotificationsEnabled(), watching) {
+      notifications.getNotificationChannel(it)?.importance
+    }
+
+  private fun stopHiddenMonitoring() {
+    if (watch.state.value.active && !canNotifyMonitoring(watching = true)) setWatch(false, false)
+    if (drives.active != null && !canNotifyMonitoring(watching = false)) {
+      toggleDrive(false)
+      drives.message.value = "Recording stopped because monitor notifications were disabled."
+    }
+  }
 
   internal fun setWatch(glasses: Boolean, patterns: Boolean): Boolean {
     if ((glasses || patterns) && !canWatch()) return false
@@ -186,7 +198,7 @@ class RFMonitorService : Service() {
 
   private var combineJob: Job? = null
   private var notificationJob: Job? = null
-  private var locationModeReceiver: BroadcastReceiver? = null
+  private var settingsReceiver: BroadcastReceiver? = null
 
   @Volatile private var startedForeground = false
 
@@ -232,7 +244,7 @@ class RFMonitorService : Service() {
     isLocationEnabled =
       (getSystemService(Context.LOCATION_SERVICE) as? LocationManager)
         ?.isLocationEnabled == true
-    registerLocationModeReceiver()
+    registerSettingsReceiver()
     registerDefaultNetworkCallback()
   }
 
@@ -281,13 +293,17 @@ class RFMonitorService : Service() {
     return DataTransport.OTHER
   }
 
-  private fun registerLocationModeReceiver() {
+  private fun registerSettingsReceiver() {
     val receiver =
       object : BroadcastReceiver() {
         override fun onReceive(
           context: Context?,
           intent: Intent?
         ) {
+          if (intent?.action != LocationManager.MODE_CHANGED_ACTION) {
+            stopHiddenMonitoring()
+            return
+          }
           val lm = context?.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
           isLocationEnabled = lm?.isLocationEnabled == true
           refreshNotification()
@@ -296,10 +312,13 @@ class RFMonitorService : Service() {
     ContextCompat.registerReceiver(
       this,
       receiver,
-      IntentFilter(LocationManager.MODE_CHANGED_ACTION),
+      IntentFilter(LocationManager.MODE_CHANGED_ACTION).apply {
+        addAction(NotificationManager.ACTION_APP_BLOCK_STATE_CHANGED)
+        addAction(NotificationManager.ACTION_NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED)
+      },
       ContextCompat.RECEIVER_NOT_EXPORTED
     )
-    locationModeReceiver = receiver
+    settingsReceiver = receiver
   }
 
   override fun onStartCommand(
@@ -343,10 +362,10 @@ class RFMonitorService : Service() {
     drives.stop()
     combineJob?.cancel()
     notificationJob?.cancel()
-    locationModeReceiver?.let { receiver ->
+    settingsReceiver?.let { receiver ->
       runCatching { unregisterReceiver(receiver) }
     }
-    locationModeReceiver = null
+    settingsReceiver = null
     defaultNetworkCallback?.let { callback ->
       val cm = getSystemService(CONNECTIVITY_SERVICE) as? ConnectivityManager
       runCatching { cm?.unregisterNetworkCallback(callback) }
@@ -593,6 +612,15 @@ class RFMonitorService : Service() {
   private enum class DataTransport { WIFI, CELLULAR, OTHER }
 
   companion object {
+    internal fun monitoringAllowed(
+      appEnabled: Boolean,
+      watching: Boolean,
+      importance: (String) -> Int?
+    ): Boolean {
+      fun enabled(channel: String) = (importance(channel) ?: NotificationManager.IMPORTANCE_NONE) > NotificationManager.IMPORTANCE_NONE
+      return appEnabled && enabled(CHANNEL_ID_VISIBLE) && (!watching || enabled(WATCH_CHANNEL))
+    }
+
     private const val TAG = "RFMonitor"
 
     private const val ACTION_STOP_DRIVE = "org.callmebakugo.signalledger.STOP_DRIVE"

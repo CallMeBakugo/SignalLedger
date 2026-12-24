@@ -61,7 +61,7 @@ internal fun DriveScreen(vm: SpectreViewModel, back: () -> Unit) {
     val trip = trips.firstOrNull { it.id == reviewId }
     if (trip != null) key(reviewId) {
       TripReviewScreen(store, trip, feedback, { reviewing = null }, { reviewing = it },
-        { exportId = trip.id; picker.launch("Signal-Ledger-trip-${trip.id}.csv") },
+        { exportId = trip.id; picker.launch(DriveFormat.csvFilename()) },
         { upload = trip to it })
     } else Column(Modifier.fillMaxSize().safeDrawingPadding()) {
       BackTopBar("Trip review", { reviewing = null })

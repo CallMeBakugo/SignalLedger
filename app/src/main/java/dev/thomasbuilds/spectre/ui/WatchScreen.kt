@@ -66,7 +66,7 @@ internal fun WatchScreen(vm: SpectreViewModel, back: () -> Unit) {
           }
         }, enabled = watch.active || glasses || patterns) { Text(if (watch.active) "Stop watch" else "Start watch") }
         if (error) {
-          Text("Enable Bluetooth and Location, allow precise location and nearby devices, and enable notifications including Background watch alerts.")
+          Text("Enable Bluetooth and Location, allow precise location and nearby devices, and enable both RF environment monitor and Background watch alerts.")
           TextButton(onClick = { ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, ("package:" + ctx.packageName).toUri())) }) { Text("App settings") }
         }
       }

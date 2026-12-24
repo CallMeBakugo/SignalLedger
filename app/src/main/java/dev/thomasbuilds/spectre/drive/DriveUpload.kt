@@ -14,7 +14,7 @@ internal object DriveUpload {
     val wigle = site == UploadSite.WIGLE
     require(!wigle || user.isNotBlank() && ':' !in user && user.none { it.isISOControl() })
     val url = if (wigle) "https://api.wigle.net/api/v2/file/upload" else "https://wardrift.net/v1/ingest/signals"
-    val filename = "${UUID.randomUUID()}.csv"
+    val filename = DriveFormat.csvFilename()
     val boundary = UUID.randomUUID().toString()
     val prefix = if (wigle) "--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"$filename\"\r\nContent-Type: text/csv\r\n\r\n" else ""
     val suffix = if (wigle) "\r\n--$boundary--\r\n" else ""
