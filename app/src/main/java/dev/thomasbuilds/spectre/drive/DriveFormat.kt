@@ -20,6 +20,8 @@ internal data class Point(val lat: Double, val lon: Double) {
 internal data class DriveFix(val point: Point, val time: Long, val accuracy: Float, val altitude: Double?)
 internal data class HomeZone(val point: Point, val radius: Int)
 internal object DriveFormat {
+  fun csvFilename() = "${UUID.randomUUID()}.csv"
+
   const val columns = "MAC,SSID,AuthMode,FirstSeen,Channel,Frequency,RSSI,CurrentLatitude,CurrentLongitude,AltitudeMeters,AccuracyMeters,RCOIs,MfgrId,Type"
   private val sqlTime = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", java.util.Locale.ROOT).withZone(ZoneOffset.UTC)
   fun timestamp(ms: Long): String = sqlTime.format(Instant.ofEpochMilli(ms))

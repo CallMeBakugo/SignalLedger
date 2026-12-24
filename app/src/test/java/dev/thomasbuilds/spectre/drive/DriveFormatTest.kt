@@ -30,6 +30,15 @@ class DriveFormatTest {
     assertFalse(DriveFormat.usable(0,14000,16000,fix.copy(point=Point(0.0,0.0033)),zone))
     assertTrue(DriveFormat.usable(0,14000,16000,fix.copy(point=Point(0.0,0.02)),zone))
   }
+  @Test fun csvNamesAreFreshAndContainOnlyARandomIdentifier() {
+    val names = List(2) { DriveFormat.csvFilename() }
+    assertNotEquals(names.first(), names.last())
+    for (name in names) {
+      val id = java.util.UUID.fromString(name.removeSuffix(".csv"))
+      assertEquals(4, id.version())
+      assertEquals("$id.csv", name)
+    }
+  }
   @Test fun quotesAndUtcArePortable() {
     assertEquals("simple,\"a,\"\"b\n\"",DriveFormat.csv(listOf("simple","a,\"b\n")))
     assertEquals("1970-01-01 00:00:00",DriveFormat.timestamp(0))
