@@ -75,10 +75,15 @@ class BleAdvertiser(
     val cb =
       object : AdvertiseCallback() {
         override fun onStartSuccess(settingsInEffect: AdvertiseSettings) {
+          if (callback !== this) {
+            runCatching { adv.stopAdvertising(this) }
+            return
+          }
           onResult(true, "Broadcasting")
         }
 
         override fun onStartFailure(errorCode: Int) {
+          if (callback !== this) return
           Log.w(TAG, "advertising failed: $errorCode")
           advertiser = null
           callback = null

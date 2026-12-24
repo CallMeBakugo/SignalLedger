@@ -68,7 +68,7 @@ class RFMonitorService : Service() {
   internal fun toggleDrive(start: Boolean) {
     if (start) {
       check(startedForeground && wifiScanner.status() == dev.thomasbuilds.spectre.model.ScannerStatus.OK &&
-        notifications.areNotificationsEnabled()) { "Enable Wi-Fi, precise location and notifications, then try again." }
+        monitoringNotifications().allowsTrip) { "Enable Wi-Fi, precise location, and RF environment monitor notifications, then try again." }
       drives.start()
     } else drives.stop()
     watch.setTrip(drives.active)
@@ -84,10 +84,34 @@ class RFMonitorService : Service() {
   private val tripSensors = ScanSession()
   private var lastWatchNotice = -120_000L
 
+  private fun monitoringNotifications(): MonitoringNotifications {
+    val manager = notifications
+    return MonitoringNotifications(
+      manager.areNotificationsEnabled(),
+      manager.getNotificationChannel(CHANNEL_ID_VISIBLE)?.importance,
+      manager.getNotificationChannel(WATCH_CHANNEL)?.importance
+    )
+  }
+
   private fun canWatch(): Boolean =
     startedForeground && bluetoothScanner.status() == dev.thomasbuilds.spectre.model.ScannerStatus.OK &&
-      notifications.areNotificationsEnabled() &&
-      notifications.getNotificationChannel(WATCH_CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
+      monitoringNotifications().allowsWatch
+
+  private fun checkActiveNotifications() {
+    if (!watch.state.value.active && drives.active == null) return
+    val allowed = monitoringNotifications()
+    if (watch.state.value.active && !allowed.allowsWatch) setWatch(false, false)
+    if (drives.active != null && !allowed.allowsTrip) {
+      toggleDrive(false)
+      drives.message.value = "Recording stopped because ongoing notifications are disabled."
+    }
+  }
+
+  private val notificationSettingsReceiver = object : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+      checkActiveNotifications()
+    }
+  }
 
   internal fun setWatch(glasses: Boolean, patterns: Boolean): Boolean {
     if ((glasses || patterns) && !canWatch()) return false
@@ -173,12 +197,14 @@ class RFMonitorService : Service() {
     object : DefaultLifecycleObserver {
       override fun onStart(owner: LifecycleOwner) {
         isAppForeground = true
+        checkActiveNotifications()
         updateSurveyMode()
         refreshNotification()
       }
 
       override fun onStop(owner: LifecycleOwner) {
         isAppForeground = false
+        checkActiveNotifications()
         updateSurveyMode()
         refreshNotification()
       }
@@ -211,6 +237,14 @@ class RFMonitorService : Service() {
     gnssScanner = GnssScanner(this)
 
     createNotificationChannel()
+    ContextCompat.registerReceiver(
+      this,
+      notificationSettingsReceiver,
+      IntentFilter(NotificationManager.ACTION_APP_BLOCK_STATE_CHANGED).apply {
+        addAction(NotificationManager.ACTION_NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED)
+      },
+      ContextCompat.RECEIVER_NOT_EXPORTED
+    )
     scope.launch {
       bluetoothScanner.scanProblem.collect { problem ->
         if (problem != null) watch.interrupt()
@@ -221,6 +255,7 @@ class RFMonitorService : Service() {
       while (true) {
         kotlinx.coroutines.delay(60_000)
         watch.maintain()
+        kotlinx.coroutines.withContext(Dispatchers.Main) { checkActiveNotifications() }
       }
     }
     isAppForeground =
@@ -340,6 +375,7 @@ class RFMonitorService : Service() {
   override fun onUnbind(intent: Intent?): Boolean = true
 
   override fun onDestroy() {
+    unregisterReceiver(notificationSettingsReceiver)
     drives.stop()
     combineJob?.cancel()
     notificationJob?.cancel()

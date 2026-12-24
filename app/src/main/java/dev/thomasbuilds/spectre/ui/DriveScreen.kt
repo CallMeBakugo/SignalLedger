@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -13,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,7 +63,7 @@ internal fun DriveScreen(vm: SpectreViewModel, back: () -> Unit) {
     val trip = trips.firstOrNull { it.id == reviewId }
     if (trip != null) key(reviewId) {
       TripReviewScreen(store, trip, feedback, { reviewing = null }, { reviewing = it },
-        { exportId = trip.id; picker.launch("Signal-Ledger-trip-${trip.id}.csv") },
+        { exportId = trip.id; picker.launch(DriveFormat.newFilename()) },
         { upload = trip to it })
     } else Column(Modifier.fillMaxSize().safeDrawingPadding()) {
       BackTopBar("Trip review", { reviewing = null })
@@ -120,6 +122,7 @@ internal fun DriveScreen(vm: SpectreViewModel, back: () -> Unit) {
         if (trip.status(site).contains("unknown",true)) Text("Check your account first. The previous upload may have arrived.")
         if (site == UploadSite.WIGLE) OutlinedTextField(user,{ user = it },label = { Text("API name") },singleLine = true)
         OutlinedTextField(key,{ key = it },label = { Text(if (site == UploadSite.WIGLE) "API token" else "API key") },
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
           visualTransformation = PasswordVisualTransformation(),singleLine = true)
       }
     },confirmButton = { TextButton(enabled = key.isNotBlank() && (site != UploadSite.WIGLE || user.isNotBlank()),onClick = {

@@ -13,6 +13,17 @@ class DriveFormatTest {
     assertFalse(DriveFormat.usable(8000,14000,16000,fix.copy(accuracy=51f),null))
     assertFalse(DriveFormat.usable(8000,14000,16000,null,null))
   }
+  @Test fun rejectCachedLocationFromBeforeRecording() {
+    assertFalse(DriveFormat.usable(15_001, 15_002, 16_000, fix, null))
+    assertTrue(DriveFormat.usable(15_000, 15_002, 16_000, fix, null))
+  }
+  @Test fun sharedFilenamesAreIndependentRandomIds() {
+    val first = DriveFormat.newFilename()
+    val id = java.util.UUID.fromString(first.removeSuffix(".csv"))
+    assertEquals(4, id.version())
+    assertEquals("$id.csv", first)
+    assertNotEquals(first, DriveFormat.newFilename())
+  }
   @Test fun exclusionIncludesUncertaintyAndTimeDifference() {
     val zone = HomeZone(Point(0.0,0.0),300)
     assertFalse(DriveFormat.usable(0,14000,16000,fix,zone))

@@ -39,7 +39,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +49,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.thomasbuilds.spectre.model.BleAddressType
 import dev.thomasbuilds.spectre.model.WifiBand
 import dev.thomasbuilds.spectre.model.WifiSecurity
@@ -67,12 +69,8 @@ fun DetailListSheets(
   showStaleBluetooth: Boolean,
   onSetShowStaleBluetooth: (Boolean) -> Unit
 ) {
-  val context = LocalContext.current
-  val advertiser = remember { BleAdvertiser(context) }
-  DisposableEffect(Unit) { onDispose { advertiser.stop() } }
-
   if (holder.bleAdvertiseSheetOpen && source == SignalSource.BLUETOOTH) {
-    BleAdvertiseSheet(advertiser = advertiser, onDismiss = { holder.bleAdvertiseSheetOpen = false })
+    BleAdvertiseSheet(onDismiss = { holder.bleAdvertiseSheetOpen = false })
   }
 
   if (holder.btSheetOpen && source == SignalSource.BLUETOOTH) {
@@ -135,17 +133,27 @@ fun DetailListSheets(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BleAdvertiseSheet(
-  advertiser: BleAdvertiser,
-  onDismiss: () -> Unit
-) {
+private fun BleAdvertiseSheet(onDismiss: () -> Unit) {
+  val context = LocalContext.current
+  val lifecycle = LocalLifecycleOwner.current.lifecycle
+  val advertiser = remember(context) { BleAdvertiser(context) }
   val sheetState = rememberModalBottomSheetState()
   var uuid by rememberSaveable { mutableStateOf(dev.thomasbuilds.spectre.scanner.ble.LedgerBeacon.uuid.toString()) }
   var major by rememberSaveable { mutableStateOf("1") }
   var minor by rememberSaveable { mutableStateOf("1") }
   var power by rememberSaveable { mutableStateOf("-59") }
-  var status by remember { mutableStateOf(if (advertiser.isAdvertising) "Broadcasting" else "") }
-  var advertising by remember { mutableStateOf(advertiser.isAdvertising) }
+  var status by remember { mutableStateOf("") }
+  var advertising by remember { mutableStateOf(false) }
+
+  LifecycleStartEffect(advertiser) {
+    onStopOrDispose {
+      if (advertiser.isAdvertising) {
+        advertiser.stop()
+        advertising = false
+        status = "Stopped"
+      }
+    }
+  }
 
   val parsedUuid = remember(uuid) { runCatching { UUID.fromString(uuid.trim()) }.getOrNull() }
   val valid =
@@ -157,7 +165,9 @@ private fun BleAdvertiseSheet(
   val broadcast = rememberFeaturePermission(Manifest.permission.BLUETOOTH_ADVERTISE) { granted ->
     if (!granted) {
       status = "Nearby devices permission is required to broadcast."
-    } else if (valid) {
+    } else if (valid && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+      advertising = true
+      status = "Starting…"
       advertiser.startIBeacon(parsedUuid, major.toInt(), minor.toInt(), power.toInt()) { ok, msg ->
         advertising = ok
         status = msg
@@ -183,7 +193,7 @@ private fun BleAdvertiseSheet(
       verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
       SheetSection(icon = Icons.Rounded.Campaign, label = "iBeacon broadcast") {
-        Text("The default UUID works with Listen for test beacon on another phone.",
+        Text("The default UUID works with Listen for test beacon on another phone. Closing this sheet or leaving the app stops the broadcast.",
           style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(
           value = uuid,
