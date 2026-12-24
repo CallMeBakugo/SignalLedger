@@ -274,9 +274,10 @@ class GnssScanner(
   @Synchronized
   fun stop() {
     stopped = true
-    lm?.runCatching { removeUpdates(locationListener) }
+    // Detach GNSS callbacks before stopping GPS, which itself emits a status event.
     lm?.runCatching { unregisterGnssStatusCallback(callback) }
     lm?.runCatching { unregisterGnssMeasurementsCallback(measurementsCallback) }
+    lm?.runCatching { removeUpdates(locationListener) }
     rangeRates.clear()
     driftSeen = false
     syncedNoDriftEpochs = 0
