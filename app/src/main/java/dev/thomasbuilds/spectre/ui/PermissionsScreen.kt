@@ -53,9 +53,13 @@ fun PermissionsScreen(onContinue: () -> Unit) {
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant
       )
-      Spacer(Modifier.height(36.dp))
+      Spacer(Modifier.height(16.dp))
+      Button(onClick = onContinue, modifier = Modifier.fillMaxWidth()) {
+        Text("Continue without permissions")
+      }
+      Spacer(Modifier.height(24.dp))
       Text(
-        "Permissions",
+        "Permissions by feature",
         style = MaterialTheme.typography.titleLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant
       )
@@ -75,20 +79,13 @@ fun PermissionsScreen(onContinue: () -> Unit) {
       )
       Row(
         title = "Notifications",
-        desc = "Show the ongoing monitor and alerts you enable for glasses and device patterns."
+        desc = "Show trip recording, background watch, and smart glasses alerts."
       )
       Row(
         title = "Network access",
         desc =
           "Discover local devices and run the diagnostics you select. The speed test contacts Cloudflare. Manual trip uploads send geolocated Wi-Fi observations to the destination you select."
       )
-      Spacer(Modifier.height(36.dp))
-      Button(
-        onClick = onContinue,
-        modifier = Modifier.fillMaxWidth()
-      ) {
-        Text("Grant permissions")
-      }
       Spacer(Modifier.height(24.dp))
     }
   }

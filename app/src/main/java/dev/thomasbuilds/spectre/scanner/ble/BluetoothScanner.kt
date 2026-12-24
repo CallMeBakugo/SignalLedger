@@ -119,7 +119,7 @@ class BluetoothScanner(
 
   @Volatile private var scanning = false
 
-  @Volatile private var stopped = false
+  @Volatile private var stopped = true
 
   @Volatile private var lastResultMs: Long = 0L
 
@@ -377,6 +377,7 @@ class BluetoothScanner(
 
   @OptIn(FlowPreview::class)
   fun start(scope: CoroutineScope) {
+    stopped = false
     startScan()
     if (publishJob?.isActive != true) {
       publishJob =
@@ -441,6 +442,7 @@ class BluetoothScanner(
   @SuppressLint("MissingPermission")
   fun stop() {
     stopped = true
+    journal.interrupt(SystemClock.elapsedRealtime())
     if (!scanning) return
     try {
       adapter?.bluetoothLeScanner?.stopScan(callback)

@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.thomasbuilds.spectre.analysis.*
 import dev.thomasbuilds.spectre.model.ScannerStatus
+import dev.thomasbuilds.spectre.rememberNotificationPermission
 import dev.thomasbuilds.spectre.viewmodel.SpectreViewModel
 import java.time.Instant
 import java.time.ZoneId
@@ -63,6 +64,9 @@ internal fun TrafficScreen(viewModel: SpectreViewModel, glassesRequest: Int, onB
   val alerts by viewModel.glassesAlerts.collectAsStateWithLifecycle()
   val context = androidx.compose.ui.platform.LocalContext.current
   var showNotificationSettings by remember { mutableStateOf(false) }
+  val enableAlerts = rememberNotificationPermission { granted ->
+    showNotificationSettings = !granted || !viewModel.setGlassesAlerts(true)
+  }
   var category by rememberSaveable(glassesRequest) {
     mutableStateOf(if (glassesRequest > 0) Category.GLASSES else Category.ALL)
   }
@@ -119,7 +123,9 @@ internal fun TrafficScreen(viewModel: SpectreViewModel, glassesRequest: Int, onB
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
               Text("Notify on new matches this session", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
               Switch(checked = alerts, enabled = unavailable == null || alerts,
-                onCheckedChange = { enabled -> showNotificationSettings = !viewModel.setGlassesAlerts(enabled) },
+                onCheckedChange = { enabled ->
+                  if (enabled) enableAlerts() else viewModel.setGlassesAlerts(false)
+                },
                 modifier = Modifier.semantics { contentDescription = "Glasses notifications" })
             }
             if (showNotificationSettings) TextButton(onClick = {

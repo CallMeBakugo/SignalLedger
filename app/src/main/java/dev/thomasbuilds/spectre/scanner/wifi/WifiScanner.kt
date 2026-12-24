@@ -110,6 +110,8 @@ class WifiScanner(
   private var registered = false
   private var networkCallbackRegistered = false
 
+  @Volatile internal var surveyEnabled = true
+
   @Volatile private var stopped = false
 
   fun hasPermission(): Boolean = context.hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)
@@ -210,6 +212,7 @@ class WifiScanner(
   }
 
   private fun publishNow() {
+    if (stopped || !surveyEnabled) return
     val status = status()
     enforceSizeCap()
     val now = SystemClock.elapsedRealtime()
@@ -274,12 +277,13 @@ class WifiScanner(
 
   @SuppressLint("MissingPermission")
   private fun ingest() {
-    if (!hasPermission()) return
+    if (stopped || !hasPermission()) return
     val w = wifi ?: return
     val results: List<ScanResult> =
       runCatching { w.scanResults ?: emptyList() }
         .getOrDefault(emptyList())
     if (!stopped) onScan(results)
+    if (stopped || !surveyEnabled) return
     val connectedBssid = currentConnectedBssid(w)
     val now = SystemClock.elapsedRealtime()
     val generation = scanGeneration.incrementAndGet()
@@ -317,7 +321,7 @@ class WifiScanner(
         )
     }
 
-    rttRanger.requestRanging(results)
+    if (surveyEnabled && !stopped) rttRanger.requestRanging(results)
   }
 
   // No public non-deprecated replacement: WifiInfo from a NetworkCallback's

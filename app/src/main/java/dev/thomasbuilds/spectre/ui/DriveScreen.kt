@@ -17,6 +17,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.thomasbuilds.spectre.drive.*
+import dev.thomasbuilds.spectre.rememberNotificationPermission
 import dev.thomasbuilds.spectre.viewmodel.SpectreViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -39,6 +40,12 @@ internal fun DriveScreen(vm: SpectreViewModel, back: () -> Unit) {
   var upload by remember { mutableStateOf<Pair<DriveTrip,UploadSite>?>(null) }
   var exportId by rememberSaveable { mutableStateOf<Long?>(null) }
   var reviewing by rememberSaveable { mutableStateOf<Long?>(null) }
+  fun toggleTrip(start: Boolean) {
+    vm.driveFeedback.value = try { vm.toggleDrive(start); "" } catch(e: Exception) { e.message.orEmpty() }
+  }
+  val startTrip = rememberNotificationPermission { granted ->
+    if (granted) toggleTrip(true) else vm.driveFeedback.value = "Enable notifications to record a trip."
+  }
   val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
     val id = exportId
     exportId = null
@@ -71,7 +78,7 @@ internal fun DriveScreen(vm: SpectreViewModel, back: () -> Unit) {
           Text(zone?.let { "Home exclusion · ${it.radius} m" } ?: "Set home exclusion")
         }
         Button(onClick = {
-          vm.driveFeedback.value = try { vm.toggleDrive(active == null); "" } catch(e: Exception) { e.message.orEmpty() }
+          if (active == null) startTrip() else toggleTrip(false)
         }) { Text(if (active == null) "Start trip" else "Stop trip") }
         if (active != null || recorder.startsWith("Recording stopped")) Text(recorder)
         if (active != null) RecordingHealth(store, vm::currentFix)
@@ -123,7 +130,7 @@ internal fun DriveScreen(vm: SpectreViewModel, back: () -> Unit) {
         val network = dev.thomasbuilds.spectre.recon.LanScanner.uploadNetwork(ctx)
         store.claim(trip.id,site)
         val result = try {
-          DriveUpload.send(site,"Signal-Ledger-${trip.time}-${trip.id}.csv",name,credential,{ store.export(trip.id,it) }) { url ->
+          DriveUpload.send(site,name,credential,{ store.export(trip.id,it) }) { url ->
             network.openConnection(url) as java.net.HttpURLConnection
           }
         } catch (_: Exception) { "Outcome unknown" }

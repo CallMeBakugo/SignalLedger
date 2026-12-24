@@ -79,7 +79,9 @@ class RFMonitorService : Service() {
   internal lateinit var watch: BackgroundWatch
     private set
   private val watchPrefs by lazy { getSharedPreferences("watch_mode", MODE_PRIVATE) }
-  private var surveyScope: CoroutineScope? = null
+  private val cellular = ScanSession()
+  private val bluetooth = ScanSession()
+  private val tripSensors = ScanSession()
   private var lastWatchNotice = -120_000L
 
   private fun canWatch(): Boolean =
@@ -325,11 +327,7 @@ class RFMonitorService : Service() {
     if (!watch.state.value.active) {
       val glasses = watchPrefs.getBoolean("glasses", false)
       val patterns = watchPrefs.getBoolean("patterns", false)
-      if (glasses || patterns) {
-        watch.configure(glasses, patterns)
-        updateSurveyMode()
-        refreshNotification()
-      }
+      if (glasses || patterns) setWatch(glasses, patterns)
     }
     ensureScanning()
     return if (watch.state.value.active) START_STICKY else START_NOT_STICKY
@@ -358,13 +356,12 @@ class RFMonitorService : Service() {
       ProcessLifecycleOwner.get().lifecycle.removeObserver(lifecycleObserver)
     }
     watch.configure(false, false)
-    surveyScope?.cancel()
+    scope.cancel()
     setGlassesAlerts(false)
     bluetoothScanner.stop()
     gnssScanner.stop()
     wifiScanner.stop()
     cellularScanner.stop()
-    scope.cancel()
     super.onDestroy()
   }
 
@@ -372,7 +369,6 @@ class RFMonitorService : Service() {
   private fun ensureScanning() {
     if (combineJob?.isActive == true) return
 
-    bluetoothScanner.start(scope)
     updateSurveyMode(force = true)
 
     val composed =
@@ -438,24 +434,41 @@ class RFMonitorService : Service() {
       }
   }
 
+  // Cancel the retry and heartbeat jobs as well as unregistering platform callbacks.
+  private inner class ScanSession {
+    private var job: Job? = null
+
+    fun update(enabled: Boolean, start: (CoroutineScope) -> Unit, stop: () -> Unit) {
+      if (enabled == (job != null)) return
+      if (enabled) {
+        val child = SupervisorJob(scope.coroutineContext[Job])
+        job = child
+        start(CoroutineScope(scope.coroutineContext + child))
+      } else {
+        job?.cancel()
+        job = null
+        stop()
+      }
+    }
+  }
+
   private fun updateSurveyMode(force: Boolean = false) {
     if (!force && combineJob == null) return
-    val backgroundOnly = watch.state.value.active && !isAppForeground
-    bluetoothScanner.setWatchScan(backgroundOnly)
-    val pauseSurvey = backgroundOnly && drives.active == null
-    if (pauseSurvey && surveyScope != null) {
-      surveyScope?.cancel()
-      surveyScope = null
+    val watching = watch.state.value.active
+    cellular.update(isAppForeground, cellularScanner::start, cellularScanner::stop)
+    if (isAppForeground || watching) bluetoothScanner.setWatchScan(!isAppForeground)
+    bluetooth.update(isAppForeground || watching, bluetoothScanner::start, bluetoothScanner::stop)
+
+    val needsTripSensors = isAppForeground || drives.active != null
+    wifiScanner.surveyEnabled = isAppForeground
+    if (needsTripSensors) gnssScanner.setSurveyEnabled(isAppForeground)
+    tripSensors.update(needsTripSensors, {
+      gnssScanner.start(it)
+      wifiScanner.start(it)
+    }, {
       gnssScanner.stop()
       wifiScanner.stop()
-      cellularScanner.stop()
-    } else if (!pauseSurvey && surveyScope == null) {
-      val sensors = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-      surveyScope = sensors
-      cellularScanner.start(sensors)
-      gnssScanner.start(sensors)
-      wifiScanner.start(sensors)
-    }
+    })
   }
 
   private fun createNotificationChannel() {
@@ -498,6 +511,7 @@ class RFMonitorService : Service() {
     val dbmText = if (dbmInt > 0) "+$dbmInt dBm" else "$dbmInt dBm"
     val title =
       when {
+        !isAppForeground -> "Radio survey paused"
         !isLocationEnabled -> "RF exposure: unavailable"
         !state.totalScoreUsable -> "RF exposure: measuring…"
         else -> "RF exposure: $dbmText"
