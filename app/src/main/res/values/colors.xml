@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <color name="splash_bg">#FCFCFC</color>
+  <color name="hackerman_splash_bg">#0B0C16</color>
+  <color name="catppuccin_splash_bg">#1e1e2e</color>
 </resources>

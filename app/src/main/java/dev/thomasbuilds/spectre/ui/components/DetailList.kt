@@ -53,6 +53,7 @@ import dev.thomasbuilds.spectre.model.ScanState
 import dev.thomasbuilds.spectre.model.WifiSignal
 import dev.thomasbuilds.spectre.scanner.ble.BleAdvertiser
 import dev.thomasbuilds.spectre.ui.SignalSource
+import dev.thomasbuilds.spectre.ui.theme.LocalLedgerPalette
 
 private fun titleFor(source: SignalSource): String =
   when (source) {
@@ -580,12 +581,14 @@ private fun Pill(
 }
 
 @Composable
-private fun ConnectedChip() =
+private fun ConnectedChip() {
+  val green = LocalLedgerPalette.current.green
   Pill(
     text = "Connected",
-    color = LIVE_GREEN,
-    modifier = Modifier.background(LIVE_GREEN.copy(alpha = 0.15f), RoundedCornerShape(percent = 50))
+    color = green,
+    modifier = Modifier.background(green.copy(alpha = 0.15f), RoundedCornerShape(percent = 50))
   )
+}
 
 @Composable
 internal fun PairedChip() =
@@ -731,7 +734,5 @@ private fun WifiThrottledTag() {
     ) { showDialog = false }
   }
 }
-
-private val LIVE_GREEN = Color(0xFF22C55E)
 
 internal const val STALE_ROW_ALPHA = 0.5f

@@ -12,6 +12,7 @@ import androidx.activity.SystemBarStyle
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -28,7 +29,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import dev.thomasbuilds.spectre.service.RFMonitorService
-import dev.thomasbuilds.spectre.settings.Settings
+import dev.thomasbuilds.spectre.settings.AppTheme
 import dev.thomasbuilds.spectre.settings.SettingsRepository
 import dev.thomasbuilds.spectre.ui.TrafficScreen
 import dev.thomasbuilds.spectre.ui.DashboardScreen
@@ -36,6 +37,7 @@ import dev.thomasbuilds.spectre.ui.HelpScreen
 import dev.thomasbuilds.spectre.ui.PermissionsScreen
 import dev.thomasbuilds.spectre.ui.ReconScreen
 import dev.thomasbuilds.spectre.ui.SettingsScreen
+import dev.thomasbuilds.spectre.ui.theme.LocalLedgerPalette
 import dev.thomasbuilds.spectre.ui.theme.SpectreTheme
 import dev.thomasbuilds.spectre.viewmodel.SpectreViewModel
 
@@ -86,15 +88,27 @@ class MainActivity : ComponentActivity() {
       }.getOrDefault("1.0")
 
     setContent {
-      val settings by settingsRepository.settings
-        .collectAsStateWithLifecycle(initialValue = Settings.DEFAULTS)
+      val storedSettings by settingsRepository.settings.collectAsStateWithLifecycle(initialValue = null)
+      val settings = storedSettings ?: return@setContent
 
-      SpectreTheme(mode = settings.themeMode) {
-        val lightBars = androidx.compose.material3.MaterialTheme.colorScheme.background.luminance() > 0.5f
-        DisposableEffect(lightBars) {
+      // Android draws the next launch screen before DataStore is available.
+      LaunchedEffect(settings.theme) {
+        splashScreen.setSplashScreenTheme(
+          when (settings.theme) {
+            AppTheme.HACKERMAN -> R.style.Theme_Spectre
+            AppTheme.GREEN -> R.style.Theme_Spectre_Green
+            AppTheme.CATPPUCCIN -> R.style.Theme_Spectre_Catppuccin
+          }
+        )
+      }
+
+      SpectreTheme(settings.theme, settings.themeMode) {
+        val palette = LocalLedgerPalette.current
+        val lightBars = palette.scheme.background.luminance() > 0.5f
+        DisposableEffect(lightBars, palette.navigationBar) {
           val transparent = android.graphics.Color.TRANSPARENT
           val status = if (lightBars) SystemBarStyle.light(transparent, transparent) else SystemBarStyle.dark(transparent)
-          val navigation = SystemBarStyle.dark(android.graphics.Color.rgb(16, 22, 21))
+          val navigation = SystemBarStyle.dark(palette.navigationBar.toArgb())
           enableEdgeToEdge(statusBarStyle = status, navigationBarStyle = navigation)
           onDispose { }
         }
@@ -140,6 +154,7 @@ class MainActivity : ComponentActivity() {
           screen == Screen.SETTINGS -> {
             SettingsScreen(
               repository = settingsRepository,
+              settings = settings,
               appVersion = versionName,
               onBack = { screen = Screen.DASHBOARD },
               onOpenHelp = { screen = Screen.HELP }

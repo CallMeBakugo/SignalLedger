@@ -24,10 +24,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import dev.thomasbuilds.spectre.analysis.ExposureCalculator
-import dev.thomasbuilds.spectre.ui.theme.SpectreGreen
-import dev.thomasbuilds.spectre.ui.theme.SpectreOrange
-import dev.thomasbuilds.spectre.ui.theme.SpectreRed
-import dev.thomasbuilds.spectre.ui.theme.SpectreYellow
+import dev.thomasbuilds.spectre.ui.theme.LocalLedgerPalette
 
 @Composable
 fun ExposureGauge(
@@ -119,10 +116,13 @@ private fun dbmFraction(dbm: Float): Float {
   return ((dbm - lower) / (upper - lower)).coerceIn(0f, 1f)
 }
 
-private fun colorForDbm(dbm: Float): Color =
-  when {
-    dbm <= -90f -> SpectreGreen
-    dbm <= -60f -> SpectreYellow
-    dbm <= -30f -> SpectreOrange
-    else -> SpectreRed
+@Composable
+private fun colorForDbm(dbm: Float): Color {
+  val palette = LocalLedgerPalette.current
+  return when {
+    dbm <= -90f -> palette.green
+    dbm <= -60f -> palette.yellow
+    dbm <= -30f -> palette.orange
+    else -> palette.red
   }
+}

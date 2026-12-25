@@ -3,4 +3,8 @@
   <string name="app_name">Signal Ledger</string>
   <string name="notification_channel_name">RF environment monitor</string>
   <string name="notification_channel_description">Continuous monitoring of ambient RF signals</string>
+  <string name="theme_hackerman">Hackerman</string>
+  <string name="theme_green">Green</string>
+  <string name="theme_catppuccin">Catppuccin</string>
+  <string name="green_mode">Green display mode</string>
 </resources>

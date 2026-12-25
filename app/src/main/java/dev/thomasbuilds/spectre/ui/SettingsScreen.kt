@@ -2,7 +2,7 @@ package dev.thomasbuilds.spectre.ui
 
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -44,7 +44,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.res.stringResource
+import dev.thomasbuilds.spectre.R
+import dev.thomasbuilds.spectre.settings.AppTheme
 import dev.thomasbuilds.spectre.settings.Settings
 import dev.thomasbuilds.spectre.settings.SettingsRepository
 import dev.thomasbuilds.spectre.settings.ThemeMode
@@ -55,6 +57,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun SettingsScreen(
   repository: SettingsRepository,
+  settings: Settings,
   appVersion: String,
   onBack: () -> Unit,
   onOpenHelp: () -> Unit
@@ -73,7 +76,6 @@ fun SettingsScreen(
         catch (_: java.io.IOException) { historyStatus = "Could not clear LAN history." }
       }
     }) { Text("Forget all") } }, dismissButton = { TextButton(onClick = { confirmForget = false }) { Text("Cancel") } })
-  val settings by repository.settings.collectAsStateWithLifecycle(initialValue = Settings.DEFAULTS)
 
   val insets = WindowInsets.safeDrawing.asPaddingValues()
   Surface(
@@ -98,12 +100,36 @@ fun SettingsScreen(
           title = "Appearance",
           icon = Icons.Rounded.Brightness6
         ) {
-          ThemeMode.entries.forEach { mode ->
-            ChoiceRow(
-              label = themeLabel(mode),
-              selected = settings.themeMode == mode,
-              onClick = { scope.launch { repository.setThemeMode(mode) } }
+          Column(Modifier.selectableGroup()) {
+            AppTheme.entries.forEach { theme ->
+              val label = when (theme) {
+                AppTheme.HACKERMAN -> R.string.theme_hackerman
+                AppTheme.GREEN -> R.string.theme_green
+                AppTheme.CATPPUCCIN -> R.string.theme_catppuccin
+              }
+              ChoiceRow(
+                label = stringResource(label),
+                selected = settings.theme == theme,
+                onClick = { scope.launch { repository.setTheme(theme) } }
+              )
+            }
+          }
+          if (settings.theme == AppTheme.GREEN) {
+            Text(
+              stringResource(R.string.green_mode),
+              style = MaterialTheme.typography.labelLarge,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
             )
+            Column(Modifier.selectableGroup()) {
+              ThemeMode.entries.forEach { mode ->
+                ChoiceRow(
+                  label = themeLabel(mode),
+                  selected = settings.themeMode == mode,
+                  onClick = { scope.launch { repository.setThemeMode(mode) } }
+                )
+              }
+            }
           }
         }
         Section(title = "Network history", icon = Icons.Outlined.Info) {

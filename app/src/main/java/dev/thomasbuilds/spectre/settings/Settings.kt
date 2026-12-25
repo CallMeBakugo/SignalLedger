@@ -10,9 +10,20 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
+enum class AppTheme(val key: String) {
+  HACKERMAN("hackerman"),
+  GREEN("green"),
+  CATPPUCCIN("catppuccin");
+
+  companion object {
+    fun fromKey(key: String?): AppTheme = entries.firstOrNull { it.key == key } ?: HACKERMAN
+  }
+}
+
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 data class Settings(
+  val theme: AppTheme = AppTheme.HACKERMAN,
   val themeMode: ThemeMode = ThemeMode.SYSTEM,
   val showStaleWifi: Boolean = false,
   val showStaleBluetooth: Boolean = false
@@ -32,6 +43,7 @@ class SettingsRepository(
   val settings: Flow<Settings> =
     store.data.map { prefs ->
       Settings(
+        theme = AppTheme.fromKey(prefs[KEY_PALETTE]),
         themeMode =
           prefs[KEY_THEME]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
             ?: Settings.DEFAULTS.themeMode,
@@ -39,6 +51,10 @@ class SettingsRepository(
         showStaleBluetooth = prefs[KEY_SHOW_STALE_BT] ?: Settings.DEFAULTS.showStaleBluetooth
       )
     }
+
+  suspend fun setTheme(theme: AppTheme) {
+    store.edit { it[KEY_PALETTE] = theme.key }
+  }
 
   suspend fun setThemeMode(mode: ThemeMode) {
     store.edit { it[KEY_THEME] = mode.name }
@@ -57,6 +73,7 @@ class SettingsRepository(
   }
 
   private companion object {
+    val KEY_PALETTE = stringPreferencesKey("theme_palette")
     val KEY_THEME = stringPreferencesKey("theme_mode")
     val KEY_SHOW_STALE_WIFI = booleanPreferencesKey("show_stale_wifi")
     val KEY_SHOW_STALE_BT = booleanPreferencesKey("show_stale_bluetooth")
